@@ -1,8 +1,10 @@
 (() => {
-  // Elements
+  // ---------- Elements ----------
   const $ = (s) => document.querySelector(s);
   const dataEl = $('#data');
   const dlBtn = $('#dlBtn');
+  const copyBtn = $('#copyBtn');
+  const linkBtn = $('#linkBtn');
   const pasteBtn = $('#pasteBtn');
   const colorEl = $('#color');
   const colorHexEl = $('#colorHex');
@@ -11,30 +13,58 @@
   const bgColorHexEl = $('#bgColorHex');
   const bgColorSwatch = $('#bgColorSwatch');
   const resolutionChips = $('#resolutionChips');
-  const previewQREl = $('#previewQR');
-  const tongueEl = $('#tongue');
-
-  // State
-  let style = 'squares';
-  let ftype = 'svg';
-  let qrColor = '#000000';
-  let bgColor = '#FFFFFF';
-  let resolution = 1024;
-
   const styleTabs = $('#styleTabs');
   const typeChips = $('#typeChips');
+  const connectChips = $('#connectChips');
+  const marginChips = $('#marginChips');
+  const transparentToggle = $('#transparentToggle');
+  const transparentHint = $('#transparentHint');
+  const logoInput = $('#logoInput');
+  const logoBtn = $('#logoBtn');
+  const logoRemove = $('#logoRemove');
+  const logoPreview = $('#logoPreview');
+  const logoSizeRow = $('#logoSizeRow');
+  const logoSizeEl = $('#logoSize');
+  const logoSizeValue = $('#logoSizeValue');
+  const logoWarn = $('#logoWarn');
+  const errorEl = $('#qrError');
+  const statusEl = $('#status');
+  const recentSection = $('#recentSection');
+  const recentList = $('#recentList');
+  const recentClear = $('#recentClear');
+  const previewQREl = $('#previewQR');
+  const tongueEl = $('#tongue');
+  const tongueTop = $('#tongue-top');
+  const tonguePath = $('#tongue svg path');
 
-  // Paste button
-  pasteBtn.addEventListener('click', async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      dataEl.value = text;
-      generateQR();
-    } catch (err) {
-      console.error('Failed to read clipboard:', err);
-    }
-  });
+  // ---------- State ----------
+  const STYLES = ['squares', 'dots', 'diamonds'];
+  const FORMATS = ['svg', 'png', 'jpg'];
+  const SIZES = [512, 1024, 2048, 4096];
+  const MARGINS = [0, 2, 4, 8];
+  const CONNECTS = ['none', 'h', 'v'];
 
+  const DEFAULTS = {
+    style: 'squares',
+    ftype: 'svg',
+    qrColor: '#000000',
+    bgColor: '#FFFFFF',
+    resolution: 1024,
+    margin: 4,
+    connect: 'none',
+    transparent: false,
+  };
+  const cfg = { ...DEFAULTS, logoSize: 22 };
+
+  let logo = null; // { img, url }
+  let lastQR = null;
+  let lastUrl = null;
+  let lastFmt = null;
+  let generateTimeout = null;
+  let recentTimeout = null;
+  let statusTimeout = null;
+
+  // ---------- Helpers ----------
   function isValidHex(hex) {
     return /^#[0-9A-F]{6}$/i.test(hex);
   }
@@ -46,232 +76,532 @@
     return `rgba(${r}, ${g}, ${b}, ${opacity})`;
   }
 
-  // Color picker -> HEX input sync
-  colorEl.addEventListener('input', (e) => {
-    qrColor = e.target.value.toUpperCase();
-    colorHexEl.value = qrColor;
-    colorSwatch.style.backgroundColor = qrColor;
-    document.getElementById('tongue-top').style.borderBottomColor = hexToRgba(qrColor, 0.2);
-    generateQR();
-  });
-
-  // Color swatch click -> open color picker
-  colorSwatch.addEventListener('click', () => {
-    colorEl.click();
-  });
-
-  // HEX input -> Color picker sync
-  colorHexEl.addEventListener('input', (e) => {
-    let val = e.target.value;
+  function normalizeHex(val) {
     if (!val.startsWith('#')) val = '#' + val;
-    if (isValidHex(val)) {
-      qrColor = val.toUpperCase();
-      colorEl.value = qrColor;
-      colorSwatch.style.backgroundColor = qrColor;
-      document.getElementById('tongue-top').style.borderBottomColor = hexToRgba(qrColor, 0.2);
-      generateQR();
-    }
-  });
+    return val;
+  }
 
-  colorHexEl.addEventListener('blur', (e) => {
-    let val = e.target.value;
-    if (!val.startsWith('#')) val = '#' + val;
-    if (!isValidHex(val)) {
-      e.target.value = qrColor;
-    } else {
-      qrColor = val.toUpperCase();
-      colorEl.value = qrColor;
-      colorSwatch.style.backgroundColor = qrColor;
-      document.getElementById('tongue-top').style.borderBottomColor = hexToRgba(qrColor, 0.2);
-      e.target.value = qrColor;
-    }
-  });
-
-  // Background color picker -> HEX input sync
-  bgColorEl.addEventListener('input', (e) => {
-    bgColor = e.target.value.toUpperCase();
-    bgColorHexEl.value = bgColor;
-    bgColorSwatch.style.backgroundColor = bgColor;
-    document.getElementById('tongue-top').style.backgroundColor = bgColor;
-    document.querySelector('#tongue svg path').setAttribute('fill', bgColor);
-    generateQR();
-  });
-
-  // Background swatch click -> open color picker
-  bgColorSwatch.addEventListener('click', () => {
-    bgColorEl.click();
-  });
-
-  // Background HEX input -> Color picker sync
-  bgColorHexEl.addEventListener('input', (e) => {
-    let val = e.target.value;
-    if (!val.startsWith('#')) val = '#' + val;
-    if (isValidHex(val)) {
-      bgColor = val.toUpperCase();
-      bgColorEl.value = bgColor;
-      bgColorSwatch.style.backgroundColor = bgColor;
-      document.getElementById('tongue-top').style.backgroundColor = bgColor;
-      document.querySelector('#tongue svg path').setAttribute('fill', bgColor);
-      generateQR();
-    }
-  });
-
-  bgColorHexEl.addEventListener('blur', (e) => {
-    let val = e.target.value;
-    if (!val.startsWith('#')) val = '#' + val;
-    if (!isValidHex(val)) {
-      e.target.value = bgColor;
-    } else {
-      bgColor = val.toUpperCase();
-      bgColorEl.value = bgColor;
-      bgColorSwatch.style.backgroundColor = bgColor;
-      document.getElementById('tongue-top').style.backgroundColor = bgColor;
-      document.querySelector('#tongue svg path').setAttribute('fill', bgColor);
-      e.target.value = bgColor;
-    }
-  });
-
-  // Auto-generate function
-  let generateTimeout = null;
-  function generateQR(animate = true) {
-    const text = (dataEl.value || '').trim();
-    const main = document.querySelector('main');
-    if (!text) {
-      dlBtn.disabled = true;
-      previewQREl.innerHTML = '';
-      previewQREl.appendChild(drawRedCross());
-      if (animate) {
-        tongueEl.classList.add('raised');
-      }
-      // Add disabled state to all sections except input section
-      main.querySelectorAll('.section').forEach(section => {
-        if (!section.contains(dataEl)) {
-          section.classList.add('disabled-content');
-        }
-      });
-      dlBtn.classList.add('disabled-content');
-      return;
-    }
-    // Remove disabled state when text is present
-    main.querySelectorAll('.section').forEach(section => {
-      section.classList.remove('disabled-content');
+  function selectChip(group, btn) {
+    group.querySelectorAll('button').forEach((b) => {
+      const on = b === btn;
+      b.classList.toggle('active', on);
+      b.setAttribute(b.hasAttribute('aria-checked') ? 'aria-checked' : 'aria-selected', String(on));
     });
-    dlBtn.classList.remove('disabled-content');
-    if (typeof window.qrcode !== 'function') return;
+  }
 
-    // Raise tongue at start of generation (only if animating)
-    if (animate) {
-      tongueEl.classList.add('raised');
+  function clearChips(group) {
+    selectChip(group, null);
+  }
+
+  function flash(msg) {
+    statusEl.textContent = msg;
+    clearTimeout(statusTimeout);
+    statusTimeout = setTimeout(() => { statusEl.textContent = ''; }, 2500);
+  }
+
+  function showError(msg) {
+    errorEl.textContent = msg;
+    errorEl.classList.remove('hidden');
+  }
+
+  function clearError() {
+    errorEl.textContent = '';
+    errorEl.classList.add('hidden');
+  }
+
+  // Validate untrusted state (localStorage, URL hash, recent list)
+  function sanitize(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    if (STYLES.includes(raw.style)) out.style = raw.style;
+    if (FORMATS.includes(raw.ftype)) out.ftype = raw.ftype;
+    if (typeof raw.qrColor === 'string' && isValidHex(raw.qrColor)) out.qrColor = raw.qrColor.toUpperCase();
+    if (typeof raw.bgColor === 'string' && isValidHex(raw.bgColor)) out.bgColor = raw.bgColor.toUpperCase();
+    if (SIZES.includes(Number(raw.resolution))) out.resolution = Number(raw.resolution);
+    if (MARGINS.includes(Number(raw.margin))) out.margin = Number(raw.margin);
+    if (CONNECTS.includes(raw.connect)) out.connect = raw.connect;
+    if (typeof raw.transparent === 'boolean') out.transparent = raw.transparent;
+    return out;
+  }
+
+  function snapshot() {
+    return {
+      style: cfg.style,
+      ftype: cfg.ftype,
+      qrColor: cfg.qrColor,
+      bgColor: cfg.bgColor,
+      resolution: cfg.resolution,
+      margin: cfg.margin,
+      connect: cfg.connect,
+      transparent: cfg.transparent,
+    };
+  }
+
+  // ---------- Colors ----------
+  function setQrColor(hex, syncText = true) {
+    cfg.qrColor = hex;
+    colorEl.value = hex;
+    if (syncText) colorHexEl.value = hex;
+    colorSwatch.style.backgroundColor = hex;
+    tongueTop.style.borderBottomColor = hexToRgba(hex, 0.2);
+  }
+
+  function setBgColor(hex, syncText = true) {
+    cfg.bgColor = hex;
+    bgColorEl.value = hex;
+    if (syncText) bgColorHexEl.value = hex;
+    bgColorSwatch.style.backgroundColor = hex;
+    tongueTop.style.backgroundColor = hex;
+    tonguePath.setAttribute('fill', hex);
+  }
+
+  colorEl.addEventListener('input', (e) => {
+    setQrColor(e.target.value.toUpperCase());
+    generateQR();
+  });
+  colorSwatch.addEventListener('click', () => colorEl.click());
+  colorHexEl.addEventListener('input', (e) => {
+    const val = normalizeHex(e.target.value);
+    if (isValidHex(val)) {
+      setQrColor(val.toUpperCase(), false);
+      generateQR();
     }
+  });
+  colorHexEl.addEventListener('blur', (e) => {
+    const val = normalizeHex(e.target.value);
+    if (isValidHex(val)) setQrColor(val.toUpperCase());
+    else e.target.value = cfg.qrColor;
+  });
 
-    // Debounce generation
-    clearTimeout(generateTimeout);
-    generateTimeout = setTimeout(async () => {
-      revoke();
-      dlBtn.disabled = true;
-      const qr = buildQR(text);
-      
-      // Always show SVG in preview
-      const svg = renderSVG(qr);
-      previewQREl.innerHTML = '';
-      previewQREl.appendChild(svg.cloneNode(true));
-      
-      // Prepare download in selected format
-      if (ftype === 'svg') {
-        const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
-        lastUrl = URL.createObjectURL(blob);
-        lastFmt = 'svg';
-      } else {
-        // Always regenerate canvas for raster formats to ensure correct resolution
-        const canvas = renderCanvas(qr, resolution);
-        const mime = ftype === 'jpg' ? 'image/jpeg' : 'image/png';
-        lastUrl = await toBlobUrl(canvas, mime);
-        lastFmt = ftype;
-      }
-      
-      if (animate) {
-        tongueEl.classList.remove('raised');
-      }
-      dlBtn.disabled = false;
-    }, 300);
+  bgColorEl.addEventListener('input', (e) => {
+    setBgColor(e.target.value.toUpperCase());
+    generateQR();
+  });
+  bgColorSwatch.addEventListener('click', () => bgColorEl.click());
+  bgColorHexEl.addEventListener('input', (e) => {
+    const val = normalizeHex(e.target.value);
+    if (isValidHex(val)) {
+      setBgColor(val.toUpperCase(), false);
+      generateQR();
+    }
+  });
+  bgColorHexEl.addEventListener('blur', (e) => {
+    const val = normalizeHex(e.target.value);
+    if (isValidHex(val)) setBgColor(val.toUpperCase());
+    else e.target.value = cfg.bgColor;
+  });
+
+  // ---------- Paste ----------
+  pasteBtn.addEventListener('click', async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      dataEl.value = text;
+      generateQR();
+    } catch (err) {
+      console.error('Failed to read clipboard:', err);
+    }
+  });
+
+  // ---------- Option controls ----------
+  function applyFormat(ftype, resolution) {
+    cfg.ftype = ftype;
+    selectChip(typeChips, typeChips.querySelector(`button[data-type="${ftype}"]`));
+    const dimensionLabel = resolutionChips.closest('.format-column').querySelector('.section-title');
+    if (ftype === 'svg') {
+      resolutionChips.classList.add('disabled');
+      dimensionLabel.classList.add('disabled');
+      clearChips(resolutionChips);
+    } else {
+      resolutionChips.classList.remove('disabled');
+      dimensionLabel.classList.remove('disabled');
+      cfg.resolution = resolution;
+      selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${resolution}"]`));
+    }
+    // JPG cannot be transparent
+    transparentToggle.disabled = ftype === 'jpg';
+    transparentHint.textContent = ftype === 'jpg' ? '(not available for JPG)' : '(SVG and PNG)';
+  }
+
+  // Push the whole config into the controls
+  function syncUI() {
+    selectChip(styleTabs, styleTabs.querySelector(`button[data-style="${cfg.style}"]`));
+    selectChip(connectChips, connectChips.querySelector(`button[data-connect="${cfg.connect}"]`));
+    selectChip(marginChips, marginChips.querySelector(`button[data-margin="${cfg.margin}"]`));
+    setQrColor(cfg.qrColor);
+    setBgColor(cfg.bgColor);
+    transparentToggle.checked = cfg.transparent;
+    applyFormat(cfg.ftype, cfg.resolution);
   }
 
   styleTabs.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-style]');
     if (!btn) return;
-    styleTabs.querySelectorAll('button').forEach(b => {
-      b.classList.remove('active');
-      b.setAttribute('aria-selected', 'false');
-    });
-    btn.classList.add('active');
-    btn.setAttribute('aria-selected', 'true');
-    style = btn.dataset.style;
+    selectChip(styleTabs, btn);
+    cfg.style = btn.dataset.style;
+    updateLogoUI();
     generateQR();
+  });
+
+  connectChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-connect]');
+    if (!btn) return;
+    selectChip(connectChips, btn);
+    cfg.connect = btn.dataset.connect;
+    generateQR(false);
+  });
+
+  marginChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-margin]');
+    if (!btn) return;
+    selectChip(marginChips, btn);
+    cfg.margin = parseInt(btn.dataset.margin, 10);
+    generateQR(false);
   });
 
   typeChips.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-type]');
     if (!btn) return;
-    typeChips.querySelectorAll('button').forEach(b => {
-      b.classList.remove('active');
-      b.setAttribute('aria-selected', 'false');
-    });
-    btn.classList.add('active');
-    btn.setAttribute('aria-selected', 'true');
-    ftype = btn.dataset.type;
-    
-    // Get the parent format-column of resolutionChips to access the label
-    const dimensionLabel = resolutionChips.closest('.format-column').querySelector('.section-title');
-    
-    // Disable resolution options when SVG is selected
-    if (ftype === 'svg') {
-      resolutionChips.classList.add('disabled');
-      dimensionLabel.classList.add('disabled');
-      
-      // Reset all resolution buttons to default (no selection)
-      resolutionChips.querySelectorAll('button').forEach(b => {
-        b.classList.remove('active');
-        b.setAttribute('aria-selected', 'false');
-      });
-    } else {
-      resolutionChips.classList.remove('disabled');
-      dimensionLabel.classList.remove('disabled');
-      
-      // Auto-select 1024 for raster formats
-      resolution = 1024;
-      resolutionChips.querySelectorAll('button').forEach(b => {
-        if (b.dataset.size === '1024') {
-          b.classList.add('active');
-          b.setAttribute('aria-selected', 'true');
-        } else {
-          b.classList.remove('active');
-          b.setAttribute('aria-selected', 'false');
-        }
-      });
-    }
-    
+    applyFormat(btn.dataset.type, 1024);
     generateQR(false);
   });
 
   resolutionChips.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-size]');
     if (!btn) return;
-    resolutionChips.querySelectorAll('button').forEach(b => {
-      b.classList.remove('active');
-      b.setAttribute('aria-selected', 'false');
-    });
-    btn.classList.add('active');
-    btn.setAttribute('aria-selected', 'true');
-    resolution = parseInt(btn.dataset.size, 10);
+    selectChip(resolutionChips, btn);
+    cfg.resolution = parseInt(btn.dataset.size, 10);
     generateQR(false);
   });
 
-  // Generate on text input change
-  dataEl.addEventListener('input', generateQR);
+  transparentToggle.addEventListener('change', () => {
+    cfg.transparent = transparentToggle.checked;
+    generateQR(false);
+  });
 
-  let lastUrl = null;
-  let lastFmt = null;
+  dataEl.addEventListener('input', () => generateQR());
 
+  // ---------- Logo ----------
+  const LOGO_MAX_BYTES = 2 * 1024 * 1024;
+  // Largest logo width (% of the code) before we warn. About 20% of the area for solid
+  // shapes; dots hold less ink, so they tolerate less (checked with a ZXing decoder).
+  const logoWarnLimit = () => (cfg.style === 'dots' ? 15 : 44);
+
+  function updateLogoUI() {
+    const has = !!logo;
+    logoPreview.classList.toggle('hidden', !has);
+    logoRemove.classList.toggle('hidden', !has);
+    logoSizeRow.classList.toggle('hidden', !has);
+    logoBtn.textContent = has ? 'Replace logo' : 'Upload logo';
+    if (has) logoPreview.src = logo.url;
+    logoSizeValue.textContent = `${cfg.logoSize}%`;
+    const tooBig = has && cfg.logoSize > logoWarnLimit();
+    logoWarn.classList.toggle('hidden', !tooBig);
+    logoWarn.textContent = tooBig ? 'Large logo: the code may not scan. Test it before printing.' : '';
+  }
+
+  logoBtn.addEventListener('click', () => logoInput.click());
+
+  logoInput.addEventListener('change', () => {
+    const file = logoInput.files && logoInput.files[0];
+    if (!file) return;
+    if (!/^image\/(png|jpeg|svg\+xml)$/.test(file.type)) {
+      flash('Use a PNG, JPG or SVG file');
+      logoInput.value = '';
+      return;
+    }
+    if (file.size > LOGO_MAX_BYTES) {
+      flash('Logo is larger than 2 MB');
+      logoInput.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        logo = { img, url: reader.result };
+        updateLogoUI();
+        generateQR(false);
+      };
+      img.onerror = () => flash('Could not read this image');
+      img.src = reader.result;
+    };
+    reader.onerror = () => flash('Could not read this file');
+    reader.readAsDataURL(file);
+  });
+
+  logoRemove.addEventListener('click', () => {
+    logo = null;
+    logoInput.value = '';
+    updateLogoUI();
+    generateQR(false);
+  });
+
+  logoSizeEl.addEventListener('input', () => {
+    cfg.logoSize = parseInt(logoSizeEl.value, 10);
+    updateLogoUI();
+    generateQR(false);
+  });
+
+  // Square area (in modules) cleared for the logo, or null when there is no logo
+  function logoZone(n) {
+    if (!logo) return null;
+    const side = (n * cfg.logoSize) / 100;
+    const half = side / 2 + 0.5; // half a module of padding
+    return { lo: n / 2 - half, hi: n / 2 + half, side };
+  }
+
+  // ---------- QR building ----------
+  if (window.qrcode && window.qrcode.stringToBytesFuncs && window.qrcode.stringToBytesFuncs['UTF-8']) {
+    // Encode non-ASCII text (e.g. Cyrillic) as UTF-8
+    window.qrcode.stringToBytes = window.qrcode.stringToBytesFuncs['UTF-8'];
+  }
+
+  const MAX_COMFORT_VERSION = 10;
+
+  function version(qr) {
+    return (qr.getModuleCount() - 17) / 4;
+  }
+
+  function makeQR(text, level, typeNumber = 0) {
+    const qr = window.qrcode(typeNumber, level);
+    qr.addData(text);
+    qr.make();
+    return qr;
+  }
+
+  // Highest error correction that keeps the code reasonably small.
+  // A logo forces H and a larger code, so the logo can't reach the finder patterns.
+  function buildQR(text, withLogo) {
+    if (withLogo) {
+      let qr = makeQR(text, 'H');
+      if (version(qr) < 6) qr = makeQR(text, 'H', 6);
+      return qr;
+    }
+    let best = null;
+    let lastErr = null;
+    for (const level of ['H', 'Q', 'M', 'L']) {
+      try {
+        const qr = makeQR(text, level);
+        best = qr;
+        if (version(qr) <= MAX_COMFORT_VERSION) return qr;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (best) return best;
+    throw lastErr || new Error('Text is too long');
+  }
+
+  // ---------- Geometry ----------
+  // Returns drawing primitives in pixel units, shared by the SVG and canvas renderers.
+  function buildShapes(qr, cell, off) {
+    const n = qr.getModuleCount();
+    const zone = logoZone(n);
+    const on = (r, c) => {
+      if (!qr.isDark(r, c)) return false;
+      if (zone && c + 1 > zone.lo && c < zone.hi && r + 1 > zone.lo && r < zone.hi) return false;
+      return true;
+    };
+
+    const shapes = [];
+    const hd = cell * 0.765 * Math.SQRT1_2; // half diagonal of a diamond
+
+    // A run of `len` modules starting at (r, c), laid out along `axis`
+    function emit(r, c, len, axis) {
+      const horizontal = axis === 'h';
+      const x = off + c * cell;
+      const y = off + r * cell;
+      const w = horizontal ? len * cell : cell;
+      const h = horizontal ? cell : len * cell;
+
+      if (cfg.style === 'dots') {
+        if (len === 1) shapes.push({ t: 'circle', cx: x + cell / 2, cy: y + cell / 2, r: cell / 2 });
+        else shapes.push({ t: 'rect', x, y, w, h, rx: cell / 2 });
+      } else if (cfg.style === 'diamonds') {
+        const cx0 = x + cell / 2;
+        const cy0 = y + cell / 2;
+        const cx1 = horizontal ? cx0 + (len - 1) * cell : cx0;
+        const cy1 = horizontal ? cy0 : cy0 + (len - 1) * cell;
+        let pts;
+        if (len === 1) {
+          pts = [[cx0 - hd, cy0], [cx0, cy0 - hd], [cx0 + hd, cy0], [cx0, cy0 + hd]];
+        } else if (horizontal) {
+          pts = [[cx0 - hd, cy0], [cx0, cy0 - hd], [cx1, cy0 - hd], [cx1 + hd, cy0], [cx1, cy0 + hd], [cx0, cy0 + hd]];
+        } else {
+          pts = [[cx0, cy0 - hd], [cx0 + hd, cy0], [cx0 + hd, cy1], [cx0, cy1 + hd], [cx0 - hd, cy1], [cx0 - hd, cy0]];
+        }
+        shapes.push({ t: 'poly', pts });
+      } else {
+        shapes.push({ t: 'rect', x, y, w, h, rx: 0 });
+      }
+    }
+
+    if (cfg.connect === 'v') {
+      for (let c = 0; c < n; c++) {
+        let r = 0;
+        while (r < n) {
+          if (!on(r, c)) { r++; continue; }
+          let end = r;
+          while (end + 1 < n && on(end + 1, c)) end++;
+          emit(r, c, end - r + 1, 'v');
+          r = end + 1;
+        }
+      }
+    } else {
+      const link = cfg.connect === 'h';
+      for (let r = 0; r < n; r++) {
+        let c = 0;
+        while (c < n) {
+          if (!on(r, c)) { c++; continue; }
+          let end = c;
+          while (link && end + 1 < n && on(r, end + 1)) end++;
+          emit(r, c, end - c + 1, 'h');
+          c = end + 1;
+        }
+      }
+    }
+    return shapes;
+  }
+
+  // Logo placement in pixel units: { x, y, w, h } fitted inside a square
+  function logoBox(n, cell, off) {
+    const zone = logoZone(n);
+    if (!zone) return null;
+    const side = zone.side * cell;
+    const nw = logo.img.naturalWidth || 1;
+    const nh = logo.img.naturalHeight || 1;
+    const k = Math.min(side / nw, side / nh);
+    const w = nw * k;
+    const h = nh * k;
+    const cx = off + (n / 2) * cell;
+    return { x: cx - w / 2, y: cx - h / 2, w, h };
+  }
+
+  // ---------- Renderers ----------
+  function isTransparent(opts) {
+    return !!(opts && opts.transparent);
+  }
+
+  function renderSVG(qr, opts) {
+    const n = qr.getModuleCount();
+    const cell = 8;
+    const quiet = cfg.margin;
+    const size = (n + 2 * quiet) * cell;
+    const off = quiet * cell;
+    const xmlns = 'http://www.w3.org/2000/svg';
+    const xlink = 'http://www.w3.org/1999/xlink';
+    const mk = (name, attrs) => {
+      const el = document.createElementNS(xmlns, name);
+      for (const k in attrs) el.setAttribute(k, attrs[k]);
+      return el;
+    };
+
+    const svg = mk('svg', { viewBox: `0 0 ${size} ${size}`, width: size, height: size });
+    svg.setAttribute('xmlns', xmlns);
+    svg.setAttribute('xmlns:xlink', xlink);
+
+    if (!isTransparent(opts)) {
+      svg.appendChild(mk('rect', { fill: cfg.bgColor, width: size, height: size }));
+    }
+
+    const g = mk('g', { fill: cfg.qrColor });
+    svg.appendChild(g);
+    for (const s of buildShapes(qr, cell, off)) {
+      if (s.t === 'circle') {
+        g.appendChild(mk('circle', { cx: s.cx, cy: s.cy, r: s.r }));
+      } else if (s.t === 'poly') {
+        g.appendChild(mk('polygon', { points: s.pts.map((p) => p.join(',')).join(' ') }));
+      } else {
+        const attrs = { x: s.x, y: s.y, width: s.w, height: s.h };
+        if (s.rx) { attrs.rx = s.rx; attrs.ry = s.rx; }
+        g.appendChild(mk('rect', attrs));
+      }
+    }
+
+    const box = logoBox(n, cell, off);
+    if (box) {
+      const image = mk('image', { x: box.x, y: box.y, width: box.w, height: box.h, href: logo.url });
+      image.setAttributeNS(xlink, 'xlink:href', logo.url);
+      svg.appendChild(image);
+    }
+    return svg;
+  }
+
+  function renderCanvas(qr, targetSize, opts) {
+    const n = qr.getModuleCount();
+    const quiet = cfg.margin;
+    const scale = Math.max(1, Math.floor(targetSize / (n + 2 * quiet)));
+    const size = scale * (n + 2 * quiet);
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const ctx = c.getContext('2d');
+
+    if (!isTransparent(opts)) {
+      ctx.fillStyle = cfg.bgColor;
+      ctx.fillRect(0, 0, size, size);
+    }
+
+    ctx.fillStyle = cfg.qrColor;
+    const off = scale * quiet;
+    for (const s of buildShapes(qr, scale, off)) {
+      if (s.t === 'circle') {
+        ctx.beginPath();
+        ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (s.t === 'poly') {
+        ctx.beginPath();
+        s.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
+        ctx.closePath();
+        ctx.fill();
+      } else if (s.rx) {
+        const r = s.rx; // capsule: r is half of the short side
+        ctx.beginPath();
+        ctx.moveTo(s.x + r, s.y);
+        ctx.lineTo(s.x + s.w - r, s.y);
+        ctx.arc(s.x + s.w - r, s.y + r, r, -Math.PI / 2, Math.PI / 2);
+        ctx.lineTo(s.x + r, s.y + s.h);
+        ctx.arc(s.x + r, s.y + r, r, Math.PI / 2, Math.PI * 1.5);
+        ctx.closePath();
+        ctx.fill();
+      } else {
+        ctx.fillRect(s.x, s.y, s.w, s.h);
+      }
+    }
+
+    const box = logoBox(n, scale, off);
+    if (box) ctx.drawImage(logo.img, box.x, box.y, box.w, box.h);
+    return c;
+  }
+
+  // Empty state: a blank square in the background color
+  function drawPlaceholder() {
+    const xmlns = 'http://www.w3.org/2000/svg';
+    const size = 256;
+    const svg = document.createElementNS(xmlns, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
+    svg.setAttribute('width', size);
+    svg.setAttribute('height', size);
+    const bg = document.createElementNS(xmlns, 'rect');
+    bg.setAttribute('fill', cfg.bgColor);
+    bg.setAttribute('width', size);
+    bg.setAttribute('height', size);
+    svg.appendChild(bg);
+    return svg;
+  }
+
+  async function toBlobUrl(canvas, mime) {
+    return new Promise((resolve) => {
+      if (canvas.toBlob) {
+        canvas.toBlob((b) => resolve(URL.createObjectURL(b)), mime, 0.92);
+      } else {
+        const dataUrl = canvas.toDataURL(mime, 0.92);
+        fetch(dataUrl).then((r) => r.blob()).then((b) => resolve(URL.createObjectURL(b)));
+      }
+    });
+  }
+
+  // ---------- Generation ----------
   function revoke() {
     if (lastUrl) {
       URL.revokeObjectURL(lastUrl);
@@ -279,378 +609,360 @@
     }
   }
 
-  function buildQR(text) {
-    const qr = window.qrcode(0, 'M');
-    qr.addData(text);
-    qr.make();
-    return qr;
+  function setActionsEnabled(enabled) {
+    dlBtn.disabled = !enabled;
+    copyBtn.disabled = !enabled;
+    linkBtn.disabled = !enabled;
   }
 
-  function renderCanvas(qr, targetSize) {
-    const modules = qr.getModuleCount();
-    const quiet = 4;
-    const scale = Math.max(1, Math.floor(targetSize / (modules + 2 * quiet)));
-    const size = scale * (modules + 2 * quiet);
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const ctx = c.getContext('2d');
+  function generateQR(animate = true) {
+    const text = (dataEl.value || '').trim();
+    const main = document.querySelector('main');
+    const actions = document.querySelector('.actions');
 
-    // Background
-    ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, size, size);
-
-    // QR shapes
-    ctx.fillStyle = qrColor;
-    const off = scale * quiet;
-    if (style === 'dots') {
-      const r = Math.floor(scale * 0.5);
-      for (let rIdx = 0; rIdx < modules; rIdx++) {
-        for (let cIdx = 0; cIdx < modules; cIdx++) {
-          if (qr.isDark(rIdx, cIdx)) {
-            const cx = off + cIdx * scale + scale / 2;
-            const cy = off + rIdx * scale + scale / 2;
-            ctx.beginPath();
-            ctx.arc(cx, cy, r, 0, Math.PI * 2);
-            ctx.fill();
-          }
+    if (!text) {
+      lastQR = null;
+      clearError();
+      setActionsEnabled(false);
+      previewQREl.classList.remove('stale');
+      previewQREl.innerHTML = '';
+      previewQREl.appendChild(drawPlaceholder());
+      if (animate) tongueEl.classList.add('raised');
+      main.querySelectorAll('.section').forEach((section) => {
+        if (!section.contains(dataEl) && section.id !== 'recentSection') {
+          section.classList.add('disabled-content');
         }
-      }
-    } else if (style === 'diamonds') {
-      for (let rIdx = 0; rIdx < modules; rIdx++) {
-        for (let cIdx = 0; cIdx < modules; cIdx++) {
-          if (qr.isDark(rIdx, cIdx)) {
-            const x = off + cIdx * scale;
-            const y = off + rIdx * scale;
-            const diamondSize = scale * 0.765;
-            ctx.save();
-            ctx.translate(x + scale / 2, y + scale / 2);
-            ctx.rotate(Math.PI / 4);
-            ctx.fillRect(-diamondSize / 2, -diamondSize / 2, diamondSize, diamondSize);
-            ctx.restore();
-          }
-        }
-      }
-    } else if (style === 'hearts') {
-      const s = scale * 0.84;
-      for (let rIdx = 0; rIdx < modules; rIdx++) {
-        for (let cIdx = 0; cIdx < modules; cIdx++) {
-          if (qr.isDark(rIdx, cIdx)) {
-            const cx = off + cIdx * scale + scale / 2;
-            const cy = off + rIdx * scale + scale / 2;
-            drawHeart(ctx, cx, cy, s);
-          }
-        }
-      }
-    } else if (style === 'stars') {
-      const r = scale * 0.6;
-      for (let rIdx = 0; rIdx < modules; rIdx++) {
-        for (let cIdx = 0; cIdx < modules; cIdx++) {
-          if (qr.isDark(rIdx, cIdx)) {
-            const cx = off + cIdx * scale + scale / 2;
-            const cy = off + rIdx * scale + scale / 2;
-            drawStar(ctx, cx, cy, 5, r, r * 0.4);
-          }
-        }
-      }
-    } else {
-      for (let rIdx = 0; rIdx < modules; rIdx++) {
-        for (let cIdx = 0; cIdx < modules; cIdx++) {
-          if (qr.isDark(rIdx, cIdx)) {
-            ctx.fillRect(off + cIdx * scale, off + rIdx * scale, scale, scale);
-          }
-        }
-      }
+      });
+      dlBtn.classList.add('disabled-content');
+      actions.classList.add('disabled-content');
+      return;
     }
-    return c;
-  }
 
-  function drawHeart(ctx, cx, cy, size) {
-    // Original viewBox from icon_pattern_heart: 0 0 44 48
-    const scale = size / 44;
-    const offsetX = cx - 22 * scale;
-    const offsetY = cy - 24 * scale;
-    
-    // Create path from icon_pattern_heart.svg
-    const pathData = `M ${22 * scale + offsetX} ${44 * scale + offsetY}L${18.81 * scale + offsetX} ${41.1226 * scale + offsetY}C${7.48 * scale + offsetX} ${30.9428 * scale + offsetY} ${0 * scale + offsetX} ${24.2071 * scale + offsetY} ${0 * scale + offsetX} ${15.9891 * scale + offsetY}C${0 * scale + offsetX} ${9.25341 * scale + offsetY} ${5.324 * scale + offsetX} ${4 * scale + offsetY} ${12.1 * scale + offsetX} ${4 * scale + offsetY}C${15.928 * scale + offsetX} ${4 * scale + offsetY} ${19.602 * scale + offsetX} ${5.76567 * scale + offsetY} ${22 * scale + offsetX} ${8.53406 * scale + offsetY}C${24.398 * scale + offsetX} ${5.76567 * scale + offsetY} ${28.072 * scale + offsetX} ${4 * scale + offsetY} ${31.9 * scale + offsetX} ${4 * scale + offsetY}C${38.676 * scale + offsetX} ${4 * scale + offsetY} ${44 * scale + offsetX} ${9.25341 * scale + offsetY} ${44 * scale + offsetX} ${15.9891 * scale + offsetY}C${44 * scale + offsetX} ${24.2071 * scale + offsetY} ${36.52 * scale + offsetX} ${30.9428 * scale + offsetY} ${25.19 * scale + offsetX} ${41.1226 * scale + offsetY}L${22 * scale + offsetX} ${44 * scale + offsetY}Z`;
-    
-    const path2D = new Path2D(pathData);
-    ctx.fill(path2D);
-  }
+    main.querySelectorAll('.section').forEach((section) => section.classList.remove('disabled-content'));
+    dlBtn.classList.remove('disabled-content');
+    actions.classList.remove('disabled-content');
 
-  function drawStar(ctx, cx, cy, points, outerRadius, innerRadius) {
-    ctx.beginPath();
-    for (let i = 0; i < points * 2; i++) {
-      const radius = i % 2 === 0 ? outerRadius : innerRadius;
-      const angle = (i * Math.PI) / points - Math.PI / 2;
-      const x = cx + radius * Math.cos(angle);
-      const y = cy + radius * Math.sin(angle);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    if (typeof window.qrcode !== 'function') {
+      showError('The QR library failed to load. Reload the page.');
+      return;
     }
-    ctx.closePath();
-    ctx.fill();
-  }
 
-  function drawRedCross() {
-    const xmlns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(xmlns, 'svg');
-    const size = 256;
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    svg.setAttribute('width', size);
-    svg.setAttribute('height', size);
+    if (animate) tongueEl.classList.add('raised');
 
-    // Background
-    const bg = document.createElementNS(xmlns, 'rect');
-    bg.setAttribute('fill', bgColor);
-    bg.setAttribute('width', size);
-    bg.setAttribute('height', size);
-    svg.appendChild(bg);
+    clearTimeout(generateTimeout);
+    generateTimeout = setTimeout(async () => {
+      revoke();
+      setActionsEnabled(false);
 
-    // Red cross
-    const strokeWidth = 20;
-    const margin = 40;
-    const line1 = document.createElementNS(xmlns, 'line');
-    line1.setAttribute('x1', margin);
-    line1.setAttribute('y1', margin);
-    line1.setAttribute('x2', size - margin);
-    line1.setAttribute('y2', size - margin);
-    line1.setAttribute('stroke', '#ff000000');
-    line1.setAttribute('stroke-width', strokeWidth);
-    line1.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(line1);
-
-    const line2 = document.createElementNS(xmlns, 'line');
-    line2.setAttribute('x1', size - margin);
-    line2.setAttribute('y1', margin);
-    line2.setAttribute('x2', margin);
-    line2.setAttribute('y2', size - margin);
-    line2.setAttribute('stroke', '#ff000000');
-    line2.setAttribute('stroke-width', strokeWidth);
-    line2.setAttribute('stroke-linecap', 'round');
-    svg.appendChild(line2);
-
-    return svg;
-  }
-
-  function renderSVG(qr) {
-    const modules = qr.getModuleCount();
-    const quiet = 4;
-    const cell = 8;
-    const size = (modules + 2 * quiet) * cell;
-    const xmlns = 'http://www.w3.org/2000/svg';
-    const svg = document.createElementNS(xmlns, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    svg.setAttribute('width', size);
-    svg.setAttribute('height', size);
-
-    // Background
-    const bg = document.createElementNS(xmlns, 'rect');
-    bg.setAttribute('fill', bgColor);
-    bg.setAttribute('width', size);
-    bg.setAttribute('height', size);
-    svg.appendChild(bg);
-
-    const g = document.createElementNS(xmlns, 'g');
-    g.setAttribute('fill', qrColor);
-    svg.appendChild(g);
-    const off = quiet * cell;
-    for (let r = 0; r < modules; r++) {
-      for (let c = 0; c < modules; c++) {
-        if (qr.isDark(r, c)) {
-          const x = off + c * cell;
-          const y = off + r * cell;
-          if (style === 'dots') {
-            const circ = document.createElementNS(xmlns, 'circle');
-            circ.setAttribute('cx', x + cell / 2);
-            circ.setAttribute('cy', y + cell / 2);
-            circ.setAttribute('r', Math.floor(cell * 0.5));
-            g.appendChild(circ);
-          } else if (style === 'diamonds') {
-            const diamondSize = cell * 0.765;
-            const offset = (cell - diamondSize) / 2;
-            const gg = document.createElementNS(xmlns, 'g');
-            gg.setAttribute('transform', `translate(${x + cell / 2} ${y + cell / 2}) rotate(45) translate(${-diamondSize / 2} ${-diamondSize / 2})`);
-            const rect = document.createElementNS(xmlns, 'rect');
-            rect.setAttribute('width', diamondSize);
-            rect.setAttribute('height', diamondSize);
-            gg.appendChild(rect);
-            g.appendChild(gg);
-          } else if (style === 'hearts') {
-            const heart = createHeartPath(x + cell / 2, y + cell / 2, cell * 0.84);
-            g.appendChild(heart);
-          } else if (style === 'stars') {
-            const star = createStarPath(x + cell / 2, y + cell / 2, 5, cell * 0.6, cell * 0.24);
-            g.appendChild(star);
-          } else {
-            const rect = document.createElementNS(xmlns, 'rect');
-            rect.setAttribute('x', x);
-            rect.setAttribute('y', y);
-            rect.setAttribute('width', cell);
-            rect.setAttribute('height', cell);
-            g.appendChild(rect);
-          }
-        }
+      let qr;
+      try {
+        qr = buildQR(text, !!logo);
+      } catch (err) {
+        // Keep the last valid preview, but dim it and block export
+        lastQR = null;
+        showError('Text is too long for a QR code. Shorten it and try again.');
+        previewQREl.classList.add('stale');
+        tongueEl.classList.remove('raised');
+        return;
       }
-    }
-    return svg;
-  }
+      clearError();
+      previewQREl.classList.remove('stale');
+      lastQR = qr;
 
-  function createHeartPath(cx, cy, size) {
-    const xmlns = 'http://www.w3.org/2000/svg';
-    const path = document.createElementNS(xmlns, 'path');
-    
-    // Original viewBox from icon_pattern_heart: 0 0 44 48
-    // Original path positioned with center at (22, 24)
-    const scale = size / 44; // Scale to fit size
-    const offsetX = cx - 22 * scale;
-    const offsetY = cy - 24 * scale;
-    
-    // Path from icon_pattern_heart.svg, scaled and positioned
-    const d = `M ${22 * scale + offsetX} ${44 * scale + offsetY}L${18.81 * scale + offsetX} ${41.1226 * scale + offsetY}C${7.48 * scale + offsetX} ${30.9428 * scale + offsetY} ${0 * scale + offsetX} ${24.2071 * scale + offsetY} ${0 * scale + offsetX} ${15.9891 * scale + offsetY}C${0 * scale + offsetX} ${9.25341 * scale + offsetY} ${5.324 * scale + offsetX} ${4 * scale + offsetY} ${12.1 * scale + offsetX} ${4 * scale + offsetY}C${15.928 * scale + offsetX} ${4 * scale + offsetY} ${19.602 * scale + offsetX} ${5.76567 * scale + offsetY} ${22 * scale + offsetX} ${8.53406 * scale + offsetY}C${24.398 * scale + offsetX} ${5.76567 * scale + offsetY} ${28.072 * scale + offsetX} ${4 * scale + offsetY} ${31.9 * scale + offsetX} ${4 * scale + offsetY}C${38.676 * scale + offsetX} ${4 * scale + offsetY} ${44 * scale + offsetX} ${9.25341 * scale + offsetY} ${44 * scale + offsetX} ${15.9891 * scale + offsetY}C${44 * scale + offsetX} ${24.2071 * scale + offsetY} ${36.52 * scale + offsetX} ${30.9428 * scale + offsetY} ${25.19 * scale + offsetX} ${41.1226 * scale + offsetY}L${22 * scale + offsetX} ${44 * scale + offsetY}Z`;
-    
-    path.setAttribute('d', d);
-    return path;
-  }
+      const transparent = cfg.transparent && cfg.ftype !== 'jpg';
+      const svg = renderSVG(qr, { transparent });
+      previewQREl.innerHTML = '';
+      previewQREl.appendChild(svg.cloneNode(true));
 
-  function createStarPath(cx, cy, points, outerRadius, innerRadius) {
-    const xmlns = 'http://www.w3.org/2000/svg';
-    const path = document.createElementNS(xmlns, 'path');
-    let d = '';
-    for (let i = 0; i < points * 2; i++) {
-      const radius = i % 2 === 0 ? outerRadius : innerRadius;
-      const angle = (i * Math.PI) / points - Math.PI / 2;
-      const x = cx + radius * Math.cos(angle);
-      const y = cy + radius * Math.sin(angle);
-      d += (i === 0 ? 'M' : 'L') + ` ${x} ${y}`;
-    }
-    d += ' Z';
-    path.setAttribute('d', d);
-    return path;
-  }
-
-  async function toBlobUrl(canvas, mime) {
-    return new Promise((resolve) => {
-      if (canvas.toBlob) {
-        canvas.toBlob(b => resolve(URL.createObjectURL(b)), mime, 0.92);
+      if (cfg.ftype === 'svg') {
+        const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
+        lastUrl = URL.createObjectURL(blob);
+        lastFmt = 'svg';
       } else {
-        const dataUrl = canvas.toDataURL(mime, 0.92);
-        fetch(dataUrl).then(r => r.blob()).then(b => resolve(URL.createObjectURL(b)));
+        const canvas = renderCanvas(qr, cfg.resolution, { transparent });
+        const mime = cfg.ftype === 'jpg' ? 'image/jpeg' : 'image/png';
+        lastUrl = await toBlobUrl(canvas, mime);
+        lastFmt = cfg.ftype;
       }
-    });
+
+      tongueEl.classList.remove('raised');
+      setActionsEnabled(true);
+      scheduleRecent(text);
+    }, 300);
   }
 
-  dlBtn.addEventListener('mouseenter', () => {
-    dataEl.classList.add('wobble');
-  });
+  // ---------- Download, copy, link ----------
+  function fileSlug(text) {
+    let t = text;
+    try {
+      const u = new URL(text);
+      t = u.hostname.replace(/^www\./, '') + u.pathname;
+    } catch (e) { /* not a URL */ }
+    t = t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+/, '').slice(0, 40).replace(/-+$/, '');
+    return t ? `qr-${t}` : 'qr-code';
+  }
 
-  dlBtn.addEventListener('mouseleave', () => {
-    dataEl.classList.remove('wobble');
-  });
+  dlBtn.addEventListener('mouseenter', () => dataEl.classList.add('wobble'));
+  dlBtn.addEventListener('mouseleave', () => dataEl.classList.remove('wobble'));
 
   dlBtn.addEventListener('click', () => {
     if (!lastUrl) return;
     const a = document.createElement('a');
     a.href = lastUrl;
-    a.download = `qr-code.${lastFmt}`;
+    a.download = `${fileSlug(dataEl.value.trim())}.${lastFmt}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
   });
 
-  // Initialize with red cross on page load
-  resolutionChips.classList.add('disabled');
-  resolutionChips.closest('.format-column').querySelector('.section-title').classList.add('disabled');
-  generateQR();
+  const canCopyImage = !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+  if (!canCopyImage) copyBtn.classList.add('hidden');
 
-  // Initialize tongue-top and SVG colors
-  document.getElementById('tongue-top').style.backgroundColor = bgColor;
-  document.getElementById('tongue-top').style.borderBottomColor = hexToRgba(qrColor, 0.2);
-  document.querySelector('#tongue svg path').setAttribute('fill', bgColor);
+  copyBtn.addEventListener('click', async () => {
+    if (!lastQR) return;
+    const qr = lastQR;
+    const size = cfg.ftype === 'svg' ? 1024 : cfg.resolution;
+    const blobPromise = new Promise((resolve, reject) => {
+      renderCanvas(qr, size, { transparent: cfg.transparent }).toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('no blob'))),
+        'image/png'
+      );
+    });
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
+      flash('Image copied');
+    } catch (err) {
+      flash('Copying images is not supported here');
+    }
+  });
 
-  // Parallax effect for pupils following the cursor (smoothed)
-const pupils = Array.from(document.querySelectorAll('.pupil'));
+  const HASH_KEYS = { d: 'text', s: 'style', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', t: 'transparent' };
 
-const state = pupils.map((pupil) => {
-  const white = pupil.closest('.white');
-  return {
+  function stateToHash() {
+    const p = new URLSearchParams();
+    p.set('d', dataEl.value.trim());
+    p.set('s', cfg.style);
+    p.set('c', cfg.qrColor.slice(1));
+    p.set('b', cfg.bgColor.slice(1));
+    p.set('f', cfg.ftype);
+    p.set('r', String(cfg.resolution));
+    p.set('m', String(cfg.margin));
+    p.set('k', cfg.connect);
+    p.set('t', cfg.transparent ? '1' : '0');
+    return p.toString();
+  }
+
+  function hashToState(hash) {
+    const p = new URLSearchParams(hash.replace(/^#/, ''));
+    if (!p.has('d')) return null;
+    const raw = {};
+    for (const key in HASH_KEYS) if (p.has(key)) raw[HASH_KEYS[key]] = p.get(key);
+    if (raw.qrColor) raw.qrColor = '#' + raw.qrColor;
+    if (raw.bgColor) raw.bgColor = '#' + raw.bgColor;
+    if (raw.transparent !== undefined) raw.transparent = raw.transparent === '1';
+    return { text: raw.text || '', settings: sanitize(raw) };
+  }
+
+  linkBtn.addEventListener('click', async () => {
+    const url = `${location.href.split('#')[0]}#${stateToHash()}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      flash('Link copied. Anyone with it can read the text.');
+    } catch (err) {
+      flash('Could not copy the link');
+    }
+  });
+
+  // ---------- Persistence ----------
+  const LS_SETTINGS = 'qrm.settings';
+  const LS_RECENT = 'qrm.recent';
+  const RECENT_MAX = 10;
+
+  function lsGet(key, fallback) {
+    try {
+      const v = localStorage.getItem(key);
+      return v ? JSON.parse(v) : fallback;
+    } catch (e) {
+      return fallback;
+    }
+  }
+
+  function lsSet(key, value) {
+    try {
+      localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) { /* storage unavailable or full */ }
+  }
+
+  function saveSettings() {
+    lsSet(LS_SETTINGS, snapshot());
+  }
+
+  // Recent codes
+  function loadRecent() {
+    const list = lsGet(LS_RECENT, []);
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter((e) => e && typeof e.text === 'string' && e.text)
+      .map((e) => ({ text: e.text, settings: sanitize(e.settings) }))
+      .slice(0, RECENT_MAX);
+  }
+
+  function renderRecent() {
+    const list = loadRecent();
+    recentSection.classList.toggle('hidden', list.length === 0);
+    recentList.textContent = '';
+    list.forEach((entry, i) => {
+      const li = document.createElement('li');
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'recent-open';
+      open.textContent = entry.text;
+      open.title = entry.text;
+      open.addEventListener('click', () => restoreRecent(entry));
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'recent-del';
+      del.setAttribute('aria-label', 'Remove from recent');
+      del.textContent = '×';
+      del.addEventListener('click', () => {
+        const all = loadRecent();
+        all.splice(i, 1);
+        lsSet(LS_RECENT, all);
+        renderRecent();
+      });
+      li.append(open, del);
+      recentList.appendChild(li);
+    });
+  }
+
+  function scheduleRecent(text) {
+    clearTimeout(recentTimeout);
+    recentTimeout = setTimeout(() => {
+      const all = loadRecent().filter((e) => e.text !== text);
+      all.unshift({ text, settings: snapshot() });
+      lsSet(LS_RECENT, all.slice(0, RECENT_MAX));
+      renderRecent();
+    }, 1500);
+  }
+
+  function restoreRecent(entry) {
+    Object.assign(cfg, entry.settings);
+    dataEl.value = entry.text;
+    syncUI();
+    generateQR(false);
+  }
+
+  recentClear.addEventListener('click', () => {
+    lsSet(LS_RECENT, []);
+    renderRecent();
+  });
+
+  // Save settings whenever a control changes
+  [styleTabs, connectChips, marginChips, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl, transparentToggle].forEach((el) => {
+    el.addEventListener('click', () => setTimeout(saveSettings, 0));
+    el.addEventListener('input', () => setTimeout(saveSettings, 0));
+    el.addEventListener('change', () => setTimeout(saveSettings, 0));
+  });
+
+  // ---------- Init ----------
+  Object.assign(cfg, sanitize(lsGet(LS_SETTINGS, {})));
+  const fromHash = hashToState(location.hash);
+  if (fromHash) {
+    Object.assign(cfg, fromHash.settings);
+    dataEl.value = fromHash.text;
+  }
+  syncUI();
+  updateLogoUI();
+  renderRecent();
+  generateQR(!fromHash);
+
+  // ---------- Eyes: pupils follow the pointer ----------
+  const pupils = Array.from(document.querySelectorAll('.pupil'));
+  const eyes = pupils.map((pupil) => ({
     pupil,
-    white,
+    white: pupil.closest('.white'),
     cx: 0,
     cy: 0,
-    tx: 0,  // target x
-    ty: 0,  // target y
-    x: 0,   // current x
-    y: 0,   // current y
+    tx: 0, // target
+    ty: 0,
+    x: 0, // current
+    y: 0,
+  }));
+
+  let maxOffset = 24; // max pupil offset (px)
+  const sensitivity = 0.12;
+  const smoothing = 0.18; // 0..1, higher catches up faster
+
+  const checkScreenSize = () => {
+    maxOffset = window.innerWidth <= 1200 ? 16 : 24;
   };
-});
+  checkScreenSize();
+  window.addEventListener('resize', checkScreenSize);
 
-// Настройки
-let maxOffset = 24;     // максимум смещения (px)
-const sensitivity = 0.12; // насколько сильно реагирует на дистанцию
-const smoothing = 0.18;   // 0..1 (чем больше, тем быстрее догоняет)
+  // Eye centers are measured on resize/scroll, not on every pointer move
+  function updateEyeCenters() {
+    eyes.forEach((s) => {
+      const r = s.white.getBoundingClientRect();
+      s.cx = r.left + r.width / 2;
+      s.cy = r.top + r.height / 2;
+    });
+  }
+  updateEyeCenters();
+  window.addEventListener('resize', updateEyeCenters);
+  window.addEventListener('scroll', updateEyeCenters, { passive: true });
 
-// Проверяем размер экрана для маленького брейкпоинта
-const checkScreenSize = () => {
-  maxOffset = window.innerWidth <= 1200 ? 16 : 24;
-};
-checkScreenSize();
-window.addEventListener('resize', checkScreenSize);
+  let rafId = null;
+  function tick() {
+    let moving = false;
+    eyes.forEach((s) => {
+      s.x += (s.tx - s.x) * smoothing;
+      s.y += (s.ty - s.y) * smoothing;
+      if (Math.abs(s.tx - s.x) > 0.01 || Math.abs(s.ty - s.y) > 0.01) {
+        moving = true;
+      } else {
+        s.x = s.tx;
+        s.y = s.ty;
+      }
+      const x = Math.round(s.x * 100) / 100;
+      const y = Math.round(s.y * 100) / 100;
+      s.pupil.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    });
+    // Idle: stop the loop until the pointer moves again
+    rafId = moving ? requestAnimationFrame(tick) : null;
+  }
 
-// Обновляем центры глаз (не на каждый mousemove)
-function updateEyeCenters() {
-  state.forEach((s) => {
-    const r = s.white.getBoundingClientRect();
-    s.cx = r.left + r.width / 2;
-    s.cy = r.top + r.height / 2;
+  function wake() {
+    if (rafId === null && !document.hidden) rafId = requestAnimationFrame(tick);
+  }
+
+  function track(clientX, clientY) {
+    eyes.forEach((s) => {
+      const dx = clientX - s.cx;
+      const dy = clientY - s.cy;
+      const dist = Math.hypot(dx, dy) || 1;
+      const mag = Math.min(maxOffset, dist * sensitivity);
+      s.tx = (dx / dist) * mag;
+      s.ty = (dy / dist) * mag;
+    });
+    wake();
+  }
+
+  document.addEventListener('pointermove', (e) => track(e.clientX, e.clientY), { passive: true });
+  document.addEventListener('pointerdown', (e) => track(e.clientX, e.clientY), { passive: true });
+  // Touch fallback: pointer events are cancelled once the browser starts scrolling
+  const onTouch = (e) => {
+    const t = e.touches[0];
+    if (t) track(t.clientX, t.clientY);
+  };
+  document.addEventListener('touchstart', onTouch, { passive: true });
+  document.addEventListener('touchmove', onTouch, { passive: true });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (rafId !== null) cancelAnimationFrame(rafId);
+      rafId = null;
+    } else {
+      wake();
+    }
   });
-}
-updateEyeCenters();
-window.addEventListener('resize', updateEyeCenters);
-window.addEventListener('scroll', updateEyeCenters, { passive: true });
-
-// Храним курсор
-let mouseX = window.innerWidth / 2;
-let mouseY = window.innerHeight / 2;
-
-document.addEventListener('mousemove', (e) => {
-  mouseX = e.clientX;
-  mouseY = e.clientY;
-
-  // считаем target’ы тут, но без DOM-измерений
-  state.forEach((s) => {
-    const dx = mouseX - s.cx;
-    const dy = mouseY - s.cy;
-    const dist = Math.hypot(dx, dy) || 1;
-
-    // Нормализуем направление
-    const nx = dx / dist;
-    const ny = dy / dist;
-
-    // Сила = dist * sensitivity, но ограничиваем maxOffset
-    const mag = Math.min(maxOffset, dist * sensitivity);
-
-    s.tx = nx * mag;
-    s.ty = ny * mag;
-  });
-}, { passive: true });
-
-// Рендерим плавно
-let rafId = null;
-function animate() {
-  state.forEach((s) => {
-    s.x += (s.tx - s.x) * smoothing;
-    s.y += (s.ty - s.y) * smoothing;
-
-    // округление чуть убирает микродрожь на сабпикселях
-    const x = Math.round(s.x * 100) / 100;
-    const y = Math.round(s.y * 100) / 100;
-
-    s.pupil.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-  });
-
-  rafId = requestAnimationFrame(animate);
-}
-if (!rafId) animate();
-
 })();

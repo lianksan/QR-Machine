@@ -1,0 +1,37 @@
+# QR Machine
+
+Free QR code generator. No ads, no login, no server: everything runs in the browser.
+
+- Patterns: squares, dots, diamonds, with optional horizontal or vertical linking of neighbouring symbols
+- Colors, transparent background, margin (quiet zone), optional logo in the center
+- Export: SVG, PNG, JPG (512 to 4096 px), copy as image, shareable link
+- Settings and the last 10 codes are kept in your browser's `localStorage` only
+
+## Run locally
+
+It is a static site. Open `index.html` in a browser, or serve the folder:
+
+```bash
+python3 -m http.server 8000
+```
+
+Then open <http://localhost:8000>.
+
+## Structure
+
+| Path | What |
+| --- | --- |
+| `index.html` | Markup |
+| `styles.css` | Styles |
+| `script.js` | App logic: QR build, SVG and canvas renderers, UI, eye animation |
+| `vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), vendored so the app works offline |
+| `TICKETS.md` | Backlog for the current update |
+
+## Share links
+
+`Copy link` encodes the text and settings into the URL hash, for example
+`#d=hello&s=dots&c=000000&b=FFFFFF&f=svg&r=1024&m=4&k=h&t=0`. The hash never leaves the browser, but anyone who gets the link can read the text, so do not share links for private content.
+
+## Deploy
+
+Any static host works (GitHub Pages, Netlify, Cloudflare Pages). There is no build step.

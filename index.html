@@ -10,6 +10,11 @@
   <meta name="theme-color" content="#f2f2f2" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
   <link rel="icon" href="other/fav.png" type="image/png" />
+  <link rel="apple-touch-icon" href="other/fav.png" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="QR Machine" />
+  <meta property="og:description" content="Fully free QR code generator. No ads, no login. SVG / PNG / JPG with style options." />
+  <meta name="twitter:card" content="summary" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 
@@ -34,6 +39,7 @@
             Paste
           </button>
         </div>
+        <p class="note error hidden" id="qrError" role="alert"></p>
       </section>
 
       <!-- Pattern Form -->
@@ -55,16 +61,25 @@
               <path d="M0 24L24 0L48 24L24 48L0 24Z" fill="currentColor"/>
             </svg>
           </button>
-          <button type="button" data-style="hearts" class="pattern-btn" role="tab" aria-selected="false">
-            <svg class="pattern-icon" width="44" height="48" viewBox="0 0 44 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M22 44L18.81 41.1226C7.48 30.9428 0 24.2071 0 15.9891C0 9.25341 5.324 4 12.1 4C15.928 4 19.602 5.76567 22 8.53406C24.398 5.76567 28.072 4 31.9 4C38.676 4 44 9.25341 44 15.9891C44 24.2071 36.52 30.9428 25.19 41.1226L22 44Z" fill="currentColor"/>
-            </svg>
-          </button>
-          <button type="button" data-style="stars" class="pattern-btn" role="tab" aria-selected="false">
-            <svg class="pattern-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M23.9988 39.5365L12.3651 46.5687C11.8511 46.8968 11.3138 47.0375 10.7532 46.9906C10.1925 46.9437 9.70191 46.7562 9.28142 46.428C8.86092 46.0998 8.53387 45.6901 8.30026 45.1988C8.06665 44.7075 8.01993 44.1561 8.16009 43.5448L11.2437 30.254L0.941565 21.3231C0.474346 20.9011 0.182802 20.4201 0.0669313 19.8801C-0.0489389 19.34 -0.0143649 18.813 0.170654 18.2992C0.355672 17.7854 0.636003 17.3635 1.01165 17.0334C1.38729 16.7034 1.90123 16.4924 2.55347 16.4005L16.1495 15.205L21.4057 2.68773C21.6394 2.12515 22.0019 1.70322 22.4934 1.42193C22.9849 1.14064 23.4867 1 23.9988 1C24.5109 1 25.0127 1.14064 25.5042 1.42193C25.9957 1.70322 26.3583 2.12515 26.5919 2.68773L31.8481 15.205L45.4441 16.4005C46.0982 16.4943 46.6122 16.7052 46.986 17.0334C47.3597 17.3616 47.6401 17.7835 47.827 18.2992C48.0138 18.8149 48.0493 19.3428 47.9335 19.8829C47.8176 20.4229 47.5251 20.903 47.056 21.3231L36.7539 30.254L39.8375 43.5448C39.9777 44.1543 39.931 44.7056 39.6974 45.1988C39.4637 45.692 39.1367 46.1017 38.7162 46.428C38.2957 46.7543 37.8051 46.9418 37.2445 46.9906C36.6838 47.0393 36.1465 46.8987 35.6325 46.5687L23.9988 39.5365Z" fill="currentColor"/>
-            </svg>
-          </button>
+        </div>
+      </section>
+
+      <!-- Connect Symbols -->
+      <section class="section">
+        <h2 class="section-title" id="connectTitle">Connect Symbols</h2>
+        <div class="format-options format-options-horizontal" id="connectChips" role="radiogroup" aria-labelledby="connectTitle">
+              <button type="button" data-connect="none" class="format-btn active" role="radio" aria-checked="true">
+                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+                <span>Off</span>
+              </button>
+              <button type="button" data-connect="h" class="format-btn" role="radio" aria-checked="false">
+                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+                <span>Horizontal</span>
+              </button>
+              <button type="button" data-connect="v" class="format-btn" role="radio" aria-checked="false">
+                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+                <span>Vertical</span>
+              </button>
         </div>
       </section>
 
@@ -88,6 +103,31 @@
             </div>
           </div>
         </div>
+      </section>
+
+      <!-- Transparent background -->
+      <section class="section">
+        <label class="toggle" for="transparentToggle">
+          <input id="transparentToggle" type="checkbox" />
+          <span>Transparent background <small id="transparentHint">(SVG and PNG)</small></span>
+        </label>
+      </section>
+
+      <!-- Logo -->
+      <section class="section">
+        <h2 class="section-title" id="logoTitle">Logo</h2>
+        <div class="logo-row">
+          <input id="logoInput" type="file" accept="image/png,image/jpeg,image/svg+xml" hidden />
+          <button type="button" class="text-btn" id="logoBtn">Upload logo</button>
+          <img id="logoPreview" class="logo-preview hidden" alt="Logo preview" width="32" height="32" />
+          <button type="button" class="text-btn muted hidden" id="logoRemove">Remove</button>
+        </div>
+        <div class="logo-size hidden" id="logoSizeRow">
+          <label for="logoSize">Size</label>
+          <input id="logoSize" type="range" min="10" max="50" value="22" />
+          <span id="logoSizeValue">22%</span>
+        </div>
+        <p class="note hidden" id="logoWarn" role="status"></p>
       </section>
 
       <!-- File Format & Resolution -->
@@ -135,11 +175,50 @@
         </div>
       </section>
 
+      <!-- Margin -->
+      <section class="section">
+        <h2 class="section-title" id="marginTitle">Margin <small>(modules)</small></h2>
+        <div class="format-options format-options-horizontal" id="marginChips" role="radiogroup" aria-labelledby="marginTitle">
+              <button type="button" data-margin="0" class="format-btn" role="radio" aria-checked="false">
+                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+                <span>0</span>
+              </button>
+              <button type="button" data-margin="2" class="format-btn" role="radio" aria-checked="false">
+                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+                <span>2</span>
+              </button>
+              <button type="button" data-margin="4" class="format-btn active" role="radio" aria-checked="true">
+                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+                <span>4</span>
+              </button>
+              <button type="button" data-margin="8" class="format-btn" role="radio" aria-checked="false">
+                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+                <span>8</span>
+              </button>
+        </div>
+      </section>
+
       <!-- Download Button -->
       <button class="download-btn" id="dlBtn" disabled>
         <img src="icons/icon_download.svg" alt="Download" width="24" height="24" />
         Download
       </button>
+
+      <!-- Secondary actions -->
+      <div class="actions">
+        <button type="button" class="text-btn" id="copyBtn" disabled>Copy image</button>
+        <button type="button" class="text-btn" id="linkBtn" disabled>Copy link</button>
+      </div>
+      <p class="note" id="status" role="status" aria-live="polite"></p>
+
+      <!-- Recent -->
+      <section class="section hidden" id="recentSection">
+        <div class="recent-head">
+          <h2 class="section-title">Recent</h2>
+          <button type="button" class="text-btn muted" id="recentClear">Clear all</button>
+        </div>
+        <ul class="recent-list" id="recentList"></ul>
+      </section>
     </main>
 
     <!-- QR Preview -->
@@ -173,8 +252,8 @@
     </div>
   </div>
 
-  <!-- QR matrix lib -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+  <!-- QR matrix lib (qrcode-generator 1.4.4, MIT, vendored) -->
+  <script src="vendor/qrcode.js"></script>
   <script src="script.js"></script>
 </body>
 </html>
