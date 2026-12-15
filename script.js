@@ -20,6 +20,11 @@
   const typeChips = $('#typeChips');
   const markerChips = $('#markerChips');
   const marginChips = $('#marginChips');
+  const mainEl = $('main');
+  const modeSwitch = $('#modeSwitch');
+  const modeBtns = [$('#modeQr'), $('#modeBar')];
+  const bformatChips = $('#bformatChips');
+  const textToggle = $('#textToggle');
   const transparentToggle = $('#transparentToggle');
   const transparentHint = $('#transparentHint');
   const logoInput = $('#logoInput');
@@ -42,9 +47,21 @@
   const MARKERS = ['square', 'rounded', 'circle']; // finder (position) markers
   const FORMATS = ['svg', 'png', 'jpg'];
   const SIZES = [512, 1024, 2048, 4096];
+  const MODES = ['qr', 'bar'];
+  const BFORMATS = {
+    code128: { lib: 'CODE128', error: 'Code 128 supports only standard keyboard characters (no emoji or accents).' },
+    ean13: { lib: 'EAN13', error: 'EAN-13 needs 12 digits, or 13 with a correct check digit.' },
+    upca: { lib: 'UPC', error: 'UPC-A needs 11 digits, or 12 with a correct check digit.' },
+  };
+  // Margin choices differ per mode: QR counts modules, a barcode needs a wider quiet zone
   const MARGINS = [0, 2, 4, 8];
+  const BMARGINS = [0, 5, 10, 20];
 
   const DEFAULTS = {
+    mode: 'qr',
+    bformat: 'code128',
+    bmargin: 10,
+    btext: true,
     pattern: 'squares',
     markers: 'square',
     ftype: 'svg',
@@ -113,6 +130,10 @@
     const base = raw.pattern !== undefined ? raw.pattern : raw.style;
     if (base === 'dots' && (raw.connect === 'h' || raw.connect === 'v')) out.pattern = `dots-${raw.connect}`;
     else if (PATTERNS.includes(base)) out.pattern = base;
+    if (MODES.includes(raw.mode)) out.mode = raw.mode;
+    if (Object.keys(BFORMATS).includes(raw.bformat)) out.bformat = raw.bformat;
+    if (BMARGINS.includes(Number(raw.bmargin))) out.bmargin = Number(raw.bmargin);
+    if (typeof raw.btext === 'boolean') out.btext = raw.btext;
     if (MARKERS.includes(raw.markers)) out.markers = raw.markers;
     if (FORMATS.includes(raw.ftype)) out.ftype = raw.ftype;
     if (typeof raw.qrColor === 'string' && isValidHex(raw.qrColor)) out.qrColor = raw.qrColor.toUpperCase();
@@ -125,6 +146,10 @@
 
   function snapshot() {
     return {
+      mode: cfg.mode,
+      bformat: cfg.bformat,
+      bmargin: cfg.bmargin,
+      btext: cfg.btext,
       pattern: cfg.pattern,
       markers: cfg.markers,
       ftype: cfg.ftype,
@@ -148,6 +173,7 @@
     bgColorEl.value = hex;
     if (syncText) bgColorHexEl.value = hex;
     tongueTop.style.backgroundColor = hex;
+    previewQREl.style.backgroundColor = hex;
     tonguePath.setAttribute('fill', hex);
   }
 
@@ -199,7 +225,7 @@
   // ---------- Option controls ----------
   function updateDownloadLabel() {
     dlLabel.textContent = `Download as ${cfg.ftype.toUpperCase()}`;
-    dlSub.textContent = cfg.ftype === 'svg' ? '' : `${cfg.resolution} px`;
+    dlSub.textContent = cfg.ftype === 'svg' ? '' : `${cfg.resolution} px${cfg.mode === 'bar' ? ' wide' : ''}`;
   }
 
   function applyFormat(ftype, resolution) {
@@ -224,9 +250,11 @@
 
   // Push the whole config into the controls
   function syncUI() {
+    applyMode(cfg.mode);
+    selectChip(bformatChips, bformatChips.querySelector(`button[data-bformat="${cfg.bformat}"]`));
+    textToggle.checked = cfg.btext;
     selectChip(styleTabs, styleTabs.querySelector(`button[data-pattern="${cfg.pattern}"]`));
     selectChip(markerChips, markerChips.querySelector(`button[data-marker="${cfg.markers}"]`));
-    selectChip(marginChips, marginChips.querySelector(`button[data-margin="${cfg.margin}"]`));
     setQrColor(cfg.qrColor);
     setBgColor(cfg.bgColor);
     transparentToggle.checked = cfg.transparent;
@@ -249,13 +277,70 @@
     generateQR(false);
   });
 
+  // Margin chips are built per mode
+  const activeMargin = () => (cfg.mode === 'bar' ? cfg.bmargin : cfg.margin);
+
+  function renderMarginChips() {
+    const values = cfg.mode === 'bar' ? BMARGINS : MARGINS;
+    marginChips.textContent = '';
+    values.forEach((v) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'chip';
+      b.dataset.margin = String(v);
+      b.setAttribute('role', 'radio');
+      b.textContent = String(v);
+      marginChips.appendChild(b);
+    });
+    selectChip(marginChips, marginChips.querySelector(`button[data-margin="${activeMargin()}"]`));
+    $('#marginTitle').textContent = cfg.mode === 'bar' ? 'Quiet zone' : 'Margin';
+  }
+
   marginChips.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-margin]');
     if (!btn) return;
     selectChip(marginChips, btn);
-    cfg.margin = parseInt(btn.dataset.margin, 10);
+    const v = parseInt(btn.dataset.margin, 10);
+    if (cfg.mode === 'bar') cfg.bmargin = v;
+    else cfg.margin = v;
     generateQR(false);
   });
+
+  bformatChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-bformat]');
+    if (!btn) return;
+    selectChip(bformatChips, btn);
+    cfg.bformat = btn.dataset.bformat;
+    generateQR();
+  });
+
+  textToggle.addEventListener('change', () => {
+    cfg.btext = textToggle.checked;
+    generateQR(false);
+  });
+
+  // QR code or barcode
+  function applyMode(mode) {
+    cfg.mode = mode;
+    const bar = mode === 'bar';
+    mainEl.dataset.mode = mode;
+    modeSwitch.setAttribute('aria-checked', String(bar));
+    modeBtns[0].setAttribute('aria-pressed', String(!bar));
+    modeBtns[1].setAttribute('aria-pressed', String(bar));
+    // Transparent hint and download label depend on the mode too
+    renderMarginChips();
+    updateDownloadLabel();
+  }
+
+  function setMode(mode) {
+    if (mode === cfg.mode) return;
+    applyMode(mode);
+    saveSettings();
+    generateQR();
+  }
+
+  modeSwitch.addEventListener('click', () => setMode(cfg.mode === 'bar' ? 'qr' : 'bar'));
+  modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
   typeChips.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-type]');
@@ -476,7 +561,7 @@
     return !!(opts && opts.transparent);
   }
 
-  function renderSVG(qr, opts) {
+  function renderQrSVG(qr, opts) {
     const n = qr.getModuleCount();
     const cell = 8;
     const quiet = cfg.margin;
@@ -523,7 +608,7 @@
     return svg;
   }
 
-  function renderCanvas(qr, targetSize, opts) {
+  function renderQrCanvas(qr, targetSize, opts) {
     const n = qr.getModuleCount();
     const quiet = cfg.margin;
     const scale = Math.max(1, Math.floor(targetSize / (n + 2 * quiet)));
@@ -568,6 +653,126 @@
     return c;
   }
 
+  // ---------- Barcode ----------
+  const BAR_FONT = '"Inter", Arial, Helvetica, sans-serif';
+
+  // Encode text into bars. Returns segments of '1' (bar) and '0' (space) modules;
+  // each segment may carry the digits printed under it.
+  function buildBarcode(text) {
+    if (typeof window.JsBarcode !== 'function') throw new Error('Barcode library missing');
+    const fmt = BFORMATS[cfg.bformat];
+    const out = {};
+    try {
+      window.JsBarcode(out, text, { format: fmt.lib });
+    } catch (err) {
+      const e = new Error(fmt.error);
+      e.barcode = true;
+      throw e;
+    }
+    const segs = out.encodings.map((e) => ({ bits: e.data, text: e.text || '' }));
+    return { kind: 'bar', segs, modules: segs.reduce((a, g) => a + g.bits.length, 0) };
+  }
+
+  // Layout in modules: quiet zone, bars, optional text line
+  function barLayout(m) {
+    const quiet = cfg.bmargin;
+    const padV = Math.min(quiet, 10);
+    const barH = 45;
+    const textH = cfg.btext ? 16 : 0;
+    return {
+      quiet,
+      padV,
+      barH,
+      textH,
+      w: m.modules + 2 * quiet,
+      h: padV * 2 + barH + textH,
+    };
+  }
+
+  // Bars as rectangles and text items, in pixel units for the given module size
+  function barShapes(m, cell) {
+    const L = barLayout(m);
+    const rects = [];
+    const texts = [];
+    let x = L.quiet;
+    m.segs.forEach((g) => {
+      let i = 0;
+      while (i < g.bits.length) {
+        if (g.bits[i] !== '1') { i++; continue; }
+        let j = i;
+        while (j + 1 < g.bits.length && g.bits[j + 1] === '1') j++;
+        rects.push({ x: (x + i) * cell, y: L.padV * cell, w: (j - i + 1) * cell, h: L.barH * cell });
+        i = j + 1;
+      }
+      if (cfg.btext && g.text) {
+        texts.push({
+          s: g.text,
+          x: (x + g.bits.length / 2) * cell,
+          y: (L.padV + L.barH + 13) * cell,
+          w: g.bits.length * cell,
+          fit: m.segs.length > 1, // EAN and UPC digits are fitted to their half
+        });
+      }
+      x += g.bits.length;
+    });
+    return { L, rects, texts, fontSize: 12 * cell };
+  }
+
+  function renderBarSVG(m, opts) {
+    const cell = 4;
+    const { L, rects, texts, fontSize } = barShapes(m, cell);
+    const xmlns = 'http://www.w3.org/2000/svg';
+    const mk = (name, attrs) => {
+      const el = document.createElementNS(xmlns, name);
+      for (const k in attrs) el.setAttribute(k, attrs[k]);
+      return el;
+    };
+    const W = L.w * cell;
+    const H = L.h * cell;
+    const svg = mk('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H });
+    svg.setAttribute('xmlns', xmlns);
+    if (!isTransparent(opts)) svg.appendChild(mk('rect', { fill: cfg.bgColor, width: W, height: H }));
+    const g = mk('g', { fill: cfg.qrColor, 'shape-rendering': 'crispEdges' });
+    rects.forEach((r) => g.appendChild(mk('rect', { x: r.x, y: r.y, width: r.w, height: r.h })));
+    svg.appendChild(g);
+    const tg = mk('g', { fill: cfg.qrColor, 'font-family': BAR_FONT, 'font-weight': 500, 'font-size': fontSize, 'text-anchor': 'middle' });
+    texts.forEach((t) => {
+      const el = mk('text', { x: t.x, y: t.y });
+      if (t.fit) {
+        el.setAttribute('textLength', t.w - 2 * cell);
+        el.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      }
+      el.textContent = t.s;
+      tg.appendChild(el);
+    });
+    svg.appendChild(tg);
+    return svg;
+  }
+
+  function renderBarCanvas(m, targetSize, opts) {
+    const L = barLayout(m);
+    const cell = Math.max(1, Math.floor(targetSize / L.w));
+    const { rects, texts, fontSize } = barShapes(m, cell);
+    const c = document.createElement('canvas');
+    c.width = L.w * cell;
+    c.height = L.h * cell;
+    const ctx = c.getContext('2d');
+    if (!isTransparent(opts)) {
+      ctx.fillStyle = cfg.bgColor;
+      ctx.fillRect(0, 0, c.width, c.height);
+    }
+    ctx.fillStyle = cfg.qrColor;
+    rects.forEach((r) => ctx.fillRect(r.x, r.y, r.w, r.h));
+    ctx.font = `500 ${fontSize}px ${BAR_FONT}`;
+    ctx.textAlign = 'center';
+    texts.forEach((t) => ctx.fillText(t.s, t.x, t.y, t.fit ? t.w - 2 * cell : undefined));
+    return c;
+  }
+
+  // One entry point for both kinds of code
+  const renderSVG = (m, opts) => (m.kind === 'bar' ? renderBarSVG(m, opts) : renderQrSVG(m, opts));
+  const renderCanvas = (m, size, opts) => (m.kind === 'bar' ? renderBarCanvas(m, size, opts) : renderQrCanvas(m, size, opts));
+
   // Empty state: a blank square in the background color
   function drawPlaceholder() {
     const xmlns = 'http://www.w3.org/2000/svg';
@@ -611,7 +816,7 @@
 
   function generateQR(animate = true) {
     const text = (dataEl.value || '').trim();
-    const main = document.querySelector('main');
+    const main = mainEl;
     const actions = document.querySelector('.actions');
 
     if (!text) {
@@ -622,7 +827,7 @@
       previewQREl.innerHTML = '';
       previewQREl.appendChild(drawPlaceholder());
       if (animate) tongueEl.classList.add('raised');
-      main.querySelectorAll('.section').forEach((section) => {
+      main.querySelectorAll('.row').forEach((section) => {
         if (!section.contains(dataEl) && section.id !== 'recentSection') {
           section.classList.add('disabled-content');
         }
@@ -634,11 +839,11 @@
       return;
     }
 
-    main.querySelectorAll('.section').forEach((section) => section.classList.remove('disabled-content'));
+    main.querySelectorAll('.row').forEach((section) => section.classList.remove('disabled-content'));
     dlSplit.classList.remove('disabled-content');
     actions.classList.remove('disabled-content');
 
-    if (typeof window.qrcode !== 'function') {
+    if (cfg.mode === 'qr' && typeof window.qrcode !== 'function') {
       showError('The QR library failed to load. Reload the page.');
       return;
     }
@@ -652,11 +857,11 @@
 
       let qr;
       try {
-        qr = buildQR(text, !!logo);
+        qr = cfg.mode === 'bar' ? buildBarcode(text) : buildQR(text, !!logo);
       } catch (err) {
         // Keep the last valid preview, but dim it and block export
         lastQR = null;
-        showError('Text is too long for a QR code. Shorten it and try again.');
+        showError(err && err.barcode ? err.message : 'Text is too long for a QR code. Shorten it and try again.');
         previewQREl.classList.add('stale');
         tongueEl.classList.remove('raised');
         return;
@@ -666,6 +871,7 @@
       lastQR = qr;
 
       const transparent = cfg.transparent && cfg.ftype !== 'jpg';
+      previewQREl.style.backgroundColor = transparent ? 'transparent' : cfg.bgColor;
       const svg = renderSVG(qr, { transparent });
       previewQREl.innerHTML = '';
       previewQREl.appendChild(svg.cloneNode(true));
@@ -695,7 +901,8 @@
       t = u.hostname.replace(/^www\./, '') + u.pathname;
     } catch (e) { /* not a URL */ }
     t = t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+/, '').slice(0, 40).replace(/-+$/, '');
-    return t ? `qr-${t}` : 'qr-code';
+    const prefix = cfg.mode === 'bar' ? 'barcode' : 'qr';
+    return t ? `${prefix}-${t}` : `${prefix}-code`;
   }
 
   // Format and size menu
@@ -747,7 +954,7 @@
   });
 
   // k (connect) is only read, for links made before patterns were merged
-  const HASH_KEYS = { d: 'text', s: 'pattern', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', e: 'markers', t: 'transparent' };
+  const HASH_KEYS = { d: 'text', s: 'pattern', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', e: 'markers', t: 'transparent', a: 'mode', g: 'bformat', q: 'bmargin', n: 'btext' };
 
   function stateToHash() {
     const p = new URLSearchParams();
@@ -760,6 +967,10 @@
     p.set('m', String(cfg.margin));
     p.set('e', cfg.markers);
     p.set('t', cfg.transparent ? '1' : '0');
+    p.set('a', cfg.mode);
+    p.set('g', cfg.bformat);
+    p.set('q', String(cfg.bmargin));
+    p.set('n', cfg.btext ? '1' : '0');
     return p.toString();
   }
 
@@ -771,6 +982,7 @@
     if (raw.qrColor) raw.qrColor = '#' + raw.qrColor;
     if (raw.bgColor) raw.bgColor = '#' + raw.bgColor;
     if (raw.transparent !== undefined) raw.transparent = raw.transparent === '1';
+    if (raw.btext !== undefined) raw.btext = raw.btext === '1';
     return { text: raw.text || '', settings: sanitize(raw) };
   }
 
@@ -869,7 +1081,7 @@
   });
 
   // Save settings whenever a control changes
-  [styleTabs, markerChips, marginChips, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl, transparentToggle].forEach((el) => {
+  [styleTabs, markerChips, marginChips, bformatChips, textToggle, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl, transparentToggle].forEach((el) => {
     el.addEventListener('click', () => setTimeout(saveSettings, 0));
     el.addEventListener('input', () => setTimeout(saveSettings, 0));
     el.addEventListener('change', () => setTimeout(saveSettings, 0));

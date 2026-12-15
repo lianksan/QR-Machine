@@ -1,9 +1,10 @@
-# QR Machine
+# QR & Barcode Machine
 
-Free QR code generator. No ads, no login, no server: everything runs in the browser.
+Free QR code and barcode generator. No ads, no login, no server: everything runs in the browser.
 
 - Patterns: squares, dots, dots joined into horizontal lines, dots joined into vertical lines
 - corner markers (the three big corner squares) as square, rounded or circle
+- Barcode mode (switch in the title): Code 128 (any text), EAN-13, UPC-A, with or without the digits under the bars
 - Colors, transparent background, margin (quiet zone), optional logo in the center
 - Export: SVG, PNG, JPG (512 to 4096 px), copy as image, shareable link
 - Settings and the last 10 codes are kept in your browser's `localStorage` only
@@ -25,13 +26,15 @@ Then open <http://localhost:8000>.
 | `index.html` | Markup |
 | `styles.css` | Styles |
 | `script.js` | App logic: QR build, SVG and canvas renderers, UI, eye animation |
+| `vendor/jsbarcode.min.js` | [JsBarcode](https://github.com/lindell/JsBarcode) 3.12.3 (MIT), used only to encode bars |
+| `fonts/` | Inter variable font (latin, cyrillic), SIL OFL 1.1 |
 | `vendor/qrcode.js` | [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) 1.4.4 (MIT), vendored so the app works offline |
 | `TICKETS.md` | Backlog for the current update |
 
 ## Share links
 
 `Copy link` encodes the text and settings into the URL hash, for example
-`#d=hello&s=dots-h&c=000000&b=FFFFFF&f=svg&r=1024&m=4&e=circle&t=0`. The hash never leaves the browser, but anyone who gets the link can read the text, so do not share links for private content.
+`#d=hello&s=dots-h&c=000000&b=FFFFFF&f=svg&r=1024&m=4&e=circle&t=0`; a barcode adds `a=bar&g=ean13&q=10&n=1` (mode, format, quiet zone, digits shown). The hash never leaves the browser, but anyone who gets the link can read the text, so do not share links for private content.
 
 ## Deploy
 
