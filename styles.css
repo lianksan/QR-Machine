@@ -242,17 +242,28 @@ h2 {
   transition: none !important;
 }
 
-/* Machine and preview */
+/* Machine and preview (original look, sizes via variables) */
 
 .qr-container {
   --preview: 180px;
-  --mouth-h: 36px;
-  --tongue-h: calc(var(--preview) + 30px);
+  --top-h: 16px;
+  --bottom-h: 6px;
+  --mouth-h: 58px;
+  --lips-pad: 16px;
+  --lips-w: 280px;
+  --lips-h: calc(var(--mouth-h) + 2 * var(--lips-pad));
+  --eye: 80px;
+  --white: 48px;
+  --pupil: 16px;
+  --eye-shadow: 6px;
+  --dark: #2a2a2a;
+  --body: #555;
+  --tongue-h: calc(var(--top-h) + var(--preview) - 16px);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 24px 0;
+  gap: 28px;
+  padding: 24px 0 56px;
 }
 
 #eyes {
@@ -261,18 +272,19 @@ h2 {
 }
 
 .eye {
-  width: 72px;
-  height: 72px;
-  border: 2px solid;
+  width: var(--eye);
+  height: var(--eye);
+  background: var(--body);
   border-radius: 50%;
+  box-shadow: 0 var(--eye-shadow) 0 var(--dark);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
 .white {
-  width: 52px;
-  height: 52px;
+  width: var(--white);
+  height: var(--white);
   border-radius: 50%;
   background: #fff;
   display: flex;
@@ -281,35 +293,46 @@ h2 {
 }
 
 .pupil {
-  width: 20px;
-  height: 20px;
+  width: var(--pupil);
+  height: var(--pupil);
   border-radius: 50%;
-  background: #000;
+  background: var(--dark);
 }
 
 #lips {
-  width: calc(var(--preview) + 80px);
-  height: calc(var(--mouth-h) + 28px);
-  padding: 12px;
-  border: 2px solid;
+  box-sizing: border-box;
+  width: var(--lips-w);
+  height: var(--lips-h);
+  padding: var(--lips-pad);
+  background: var(--body);
   border-radius: 999px;
-  /* Reserve room for the tongue so the whole machine is centered when it is out */
-  margin-bottom: calc(var(--tongue-h) - var(--mouth-h));
+  box-shadow: 0 var(--eye-shadow) 0 var(--dark);
+  /* Reserve room for the extended tongue so the whole machine is centered in that state */
+  margin-bottom: calc(var(--top-h) + var(--preview) + var(--bottom-h) - var(--mouth-h) - var(--lips-pad));
 }
 
 #mouth-container {
   width: 100%;
-  height: var(--tongue-h);
+  height: calc(var(--top-h) + var(--preview) + var(--bottom-h) + var(--mouth-h));
   overflow: hidden;
 }
 
 #mouth {
+  position: relative;
   width: 100%;
   height: var(--mouth-h);
   border-radius: 999px;
-  background: #000;
+  background: var(--dark);
   display: flex;
   justify-content: center;
+}
+
+.shadow {
+  position: absolute;
+  width: var(--preview);
+  height: var(--top-h);
+  background: linear-gradient(to bottom, rgba(42, 42, 42, 0.3), rgba(42, 42, 42, 0));
+  z-index: 1;
 }
 
 #tongue {
@@ -322,8 +345,9 @@ h2 {
 }
 
 #tongue-top {
-  height: 20px;
-  border-bottom: 2px dashed gray;
+  height: var(--top-h);
+  border-bottom: 2px dashed var(--dark);
+  box-sizing: content-box;
 }
 
 #previewQR svg,
@@ -340,7 +364,7 @@ h2 {
 #tongue-bottom {
   display: block;
   width: var(--preview);
-  height: 10px;
+  height: var(--bottom-h);
 }
 
 @media (min-width: 1201px) {
@@ -358,26 +382,20 @@ h2 {
 
   .qr-container {
     --preview: 300px;
+    --top-h: 28px;
+    --bottom-h: 10px;
+    --lips-pad: 24px;
+    --lips-w: 418px;
+    --eye: 128px;
+    --white: 80px;
+    --pupil: 32px;
+    --eye-shadow: 10px;
+    gap: 44px;
     position: sticky;
     top: 0;
     height: 100vh;
     justify-content: center;
     padding: 0;
     flex-shrink: 0;
-  }
-
-  .eye {
-    width: 96px;
-    height: 96px;
-  }
-
-  .white {
-    width: 72px;
-    height: 72px;
-  }
-
-  .pupil {
-    width: 28px;
-    height: 28px;
   }
 }
