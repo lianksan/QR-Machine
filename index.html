@@ -160,51 +160,6 @@
         </div>
       </section>
 
-      <!-- File Format & Resolution -->
-
-      <section class="section">
-        <div class="format-resolution-row">
-          <div class="format-column">
-            <h2 class="section-title">File Format</h2>
-            <div class="format-options format-options-horizontal" id="typeChips" role="tablist" aria-label="File Format">
-              <button type="button" data-type="svg" class="format-btn active" role="tab" aria-selected="true">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>SVG</span>
-              </button>
-              <button type="button" data-type="png" class="format-btn" role="tab" aria-selected="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>PNG</span>
-              </button>
-              <button type="button" data-type="jpg" class="format-btn" role="tab" aria-selected="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>JPG</span>
-              </button>
-            </div>
-          </div>
-          <div class="format-column">
-            <h2 class="section-title">Dimension</h2>
-            <div class="format-options format-options-horizontal" id="resolutionChips" role="tablist" aria-label="Image Resolution">
-              <button type="button" data-size="512" class="format-btn" role="tab" aria-selected="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>512</span>
-              </button>
-              <button type="button" data-size="1024" class="format-btn" role="tab" aria-selected="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>1024</span>
-              </button>
-              <button type="button" data-size="2048" class="format-btn" role="tab" aria-selected="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>2048</span>
-              </button>
-              <button type="button" data-size="4096" class="format-btn" role="tab" aria-selected="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>4096</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </section>
-
       <!-- Margin -->
       <section class="section">
         <h2 class="section-title" id="marginTitle">Margin <small>(modules)</small></h2>
@@ -228,11 +183,55 @@
         </div>
       </section>
 
-      <!-- Download Button -->
-      <button class="download-btn" id="dlBtn" disabled>
-        <img src="icons/icon_download.svg" alt="Download" width="24" height="24" />
-        Download
-      </button>
+      <!-- Download: main action plus format and size menu -->
+      <div class="download-split disabled-content" id="dlSplit">
+        <button class="download-btn" id="dlBtn" disabled>
+          <img src="icons/icon_download.svg" alt="" width="24" height="24" />
+          <span class="download-text">
+            <span id="dlLabel">Download as SVG</span>
+            <small id="dlSub"></small>
+          </span>
+        </button>
+        <button type="button" class="download-caret" id="dlMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="dlMenu" aria-label="Choose file format and size">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="download-menu hidden" id="dlMenu">
+          <div class="menu-title" id="formatTitle">File Format</div>
+          <div class="format-options format-options-horizontal" id="typeChips" role="radiogroup" aria-labelledby="formatTitle">
+            <button type="button" data-type="svg" class="format-btn active" role="radio" aria-checked="true">
+              <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+              <span>SVG</span>
+            </button>
+            <button type="button" data-type="png" class="format-btn" role="radio" aria-checked="false">
+              <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+              <span>PNG</span>
+            </button>
+            <button type="button" data-type="jpg" class="format-btn" role="radio" aria-checked="false">
+              <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+              <span>JPG</span>
+            </button>
+          </div>
+          <div class="menu-title" id="sizeTitle">Dimension <small>(px)</small></div>
+          <div class="format-options format-options-horizontal" id="resolutionChips" role="radiogroup" aria-labelledby="sizeTitle">
+            <button type="button" data-size="512" class="format-btn" role="radio" aria-checked="false">
+              <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+              <span>512</span>
+            </button>
+            <button type="button" data-size="1024" class="format-btn" role="radio" aria-checked="false">
+              <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+              <span>1024</span>
+            </button>
+            <button type="button" data-size="2048" class="format-btn" role="radio" aria-checked="false">
+              <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+              <span>2048</span>
+            </button>
+            <button type="button" data-size="4096" class="format-btn" role="radio" aria-checked="false">
+              <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
+              <span>4096</span>
+            </button>
+          </div>
+        </div>
+      </div>
 
       <!-- Secondary actions -->
       <div class="actions">

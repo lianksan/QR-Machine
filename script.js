@@ -3,6 +3,11 @@
   const $ = (s) => document.querySelector(s);
   const dataEl = $('#data');
   const dlBtn = $('#dlBtn');
+  const dlSplit = $('#dlSplit');
+  const dlLabel = $('#dlLabel');
+  const dlSub = $('#dlSub');
+  const dlMenu = $('#dlMenu');
+  const dlMenuBtn = $('#dlMenuBtn');
   const copyBtn = $('#copyBtn');
   const linkBtn = $('#linkBtn');
   const pasteBtn = $('#pasteBtn');
@@ -206,10 +211,15 @@
   });
 
   // ---------- Option controls ----------
+  function updateDownloadLabel() {
+    dlLabel.textContent = `Download as ${cfg.ftype.toUpperCase()}`;
+    dlSub.textContent = cfg.ftype === 'svg' ? '' : `${cfg.resolution} px`;
+  }
+
   function applyFormat(ftype, resolution) {
     cfg.ftype = ftype;
     selectChip(typeChips, typeChips.querySelector(`button[data-type="${ftype}"]`));
-    const dimensionLabel = resolutionChips.closest('.format-column').querySelector('.section-title');
+    const dimensionLabel = $('#sizeTitle');
     if (ftype === 'svg') {
       resolutionChips.classList.add('disabled');
       dimensionLabel.classList.add('disabled');
@@ -222,6 +232,7 @@
     }
     // JPG cannot be transparent
     transparentToggle.disabled = ftype === 'jpg';
+    updateDownloadLabel();
     transparentHint.textContent = ftype === 'jpg' ? '(not available for JPG)' : '(SVG and PNG)';
   }
 
@@ -272,6 +283,7 @@
     if (!btn) return;
     selectChip(resolutionChips, btn);
     cfg.resolution = parseInt(btn.dataset.size, 10);
+    updateDownloadLabel();
     generateQR(false);
   });
 
@@ -629,13 +641,15 @@
           section.classList.add('disabled-content');
         }
       });
-      dlBtn.classList.add('disabled-content');
+      dlSplit.classList.add('disabled-content');
+      dlMenu.classList.add('hidden');
+      dlMenuBtn.setAttribute('aria-expanded', 'false');
       actions.classList.add('disabled-content');
       return;
     }
 
     main.querySelectorAll('.section').forEach((section) => section.classList.remove('disabled-content'));
-    dlBtn.classList.remove('disabled-content');
+    dlSplit.classList.remove('disabled-content');
     actions.classList.remove('disabled-content');
 
     if (typeof window.qrcode !== 'function') {
@@ -697,6 +711,23 @@
     t = t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+/, '').slice(0, 40).replace(/-+$/, '');
     return t ? `qr-${t}` : 'qr-code';
   }
+
+  // Format and size menu
+  function setMenu(open) {
+    dlMenu.classList.toggle('hidden', !open);
+    dlMenuBtn.setAttribute('aria-expanded', String(open));
+  }
+
+  dlMenuBtn.addEventListener('click', () => setMenu(dlMenu.classList.contains('hidden')));
+  document.addEventListener('click', (e) => {
+    if (!dlSplit.contains(e.target)) setMenu(false);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && !dlMenu.classList.contains('hidden')) {
+      setMenu(false);
+      dlMenuBtn.focus();
+    }
+  });
 
   dlBtn.addEventListener('mouseenter', () => dataEl.classList.add('wobble'));
   dlBtn.addEventListener('mouseleave', () => dataEl.classList.remove('wobble'));
