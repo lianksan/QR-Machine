@@ -938,6 +938,10 @@
 
   function applyTheme(theme, persist) {
     const light = theme === 'light';
+    // Switch colors instantly: suspend transitions (except the pupils') for two frames
+    const root = document.documentElement;
+    root.classList.add('theme-instant');
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-instant')));
     if (light) document.documentElement.dataset.theme = 'light';
     else delete document.documentElement.dataset.theme;
     themeBtn.setAttribute('aria-pressed', String(light));

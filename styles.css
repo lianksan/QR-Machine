@@ -35,7 +35,6 @@ html, body {
   font-family: Inter, sans-serif;
   background-color: var(--bg);
   color: var(--fg);
-  transition: background-color 0.3s ease, color 0.3s ease;
   /* overflow: auto; */
 }
 
@@ -553,6 +552,13 @@ header h1 {
   );
 }
 
+/* Theme switch is instant; only the pupils animate */
+.theme-instant *:not(.pupil),
+.theme-instant *:not(.pupil)::before,
+.theme-instant *:not(.pupil)::after {
+  transition: none !important;
+}
+
 /* Position markers, theme toggle */
 
 .hint {
@@ -604,7 +610,6 @@ header h1 {
 
 .theme-toggle .bulb-glass {
   fill: transparent;
-  transition: fill 0.3s ease;
 }
 
 :root[data-theme="light"] .theme-toggle .bulb-glass {
@@ -822,7 +827,7 @@ header h1 {
   background: #2a2a2a;
   border-radius: 16px;
   scale: var(--pupil-scale, 1);
-  transition: transform 0.1s ease-out, scale 0.35s ease;
+  transition: transform 0.1s ease-out, scale 0.23s ease;
 }
 
 #lips {
