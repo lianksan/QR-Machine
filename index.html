@@ -46,59 +46,57 @@
       <section class="section">
         <h2 class="section-title">Pattern Form</h2>
         <div class="pattern-options" id="styleTabs" role="tablist" aria-label="Pattern Form">
-          <button type="button" data-style="squares" class="pattern-btn active" role="tab" aria-selected="true">
-            <svg class="pattern-icon" width="40" height="48" viewBox="0 0 40 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect y="4" width="40" height="40" fill="currentColor"/>
-            </svg>
-          </button>
-          <button type="button" data-style="dots" class="pattern-btn" role="tab" aria-selected="false">
-            <svg class="pattern-icon" width="44" height="48" viewBox="0 0 44 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <circle cx="22" cy="24" r="22" fill="currentColor"/>
-            </svg>
-          </button>
-          <button type="button" data-style="diamonds" class="pattern-btn" role="tab" aria-selected="false">
+          <button type="button" data-pattern="squares" class="pattern-btn active" role="tab" aria-selected="true" aria-label="Squares" title="Squares">
             <svg class="pattern-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <path d="M0 24L24 0L48 24L24 48L0 24Z" fill="currentColor"/>
+              <rect x="17" y="1" width="14" height="14" fill="currentColor"/>
+              <rect x="17" y="17" width="14" height="14" fill="currentColor"/>
+              <rect x="1" y="33" width="14" height="14" fill="currentColor"/>
+              <rect x="17" y="33" width="14" height="14" fill="currentColor"/>
+              <rect x="33" y="33" width="14" height="14" fill="currentColor"/>
+            </svg>
+          </button>
+          <button type="button" data-pattern="dots" class="pattern-btn" role="tab" aria-selected="false" aria-label="Dots" title="Dots">
+            <svg class="pattern-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="24" cy="8" r="7" fill="currentColor"/>
+              <circle cx="24" cy="24" r="7" fill="currentColor"/>
+              <circle cx="8" cy="40" r="7" fill="currentColor"/>
+              <circle cx="24" cy="40" r="7" fill="currentColor"/>
+              <circle cx="40" cy="40" r="7" fill="currentColor"/>
+            </svg>
+          </button>
+          <button type="button" data-pattern="dots-h" class="pattern-btn" role="tab" aria-selected="false" aria-label="Dots joined horizontally" title="Dots joined horizontally">
+            <svg class="pattern-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="24" cy="8" r="7" fill="currentColor"/>
+              <circle cx="24" cy="24" r="7" fill="currentColor"/>
+              <rect x="1" y="33" width="46" height="14" rx="7" fill="currentColor"/>
+            </svg>
+          </button>
+          <button type="button" data-pattern="dots-v" class="pattern-btn" role="tab" aria-selected="false" aria-label="Dots joined vertically" title="Dots joined vertically">
+            <svg class="pattern-icon" width="48" height="48" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="8" cy="40" r="7" fill="currentColor"/>
+              <circle cx="40" cy="40" r="7" fill="currentColor"/>
+              <rect x="17" y="1" width="14" height="46" rx="7" fill="currentColor"/>
             </svg>
           </button>
         </div>
       </section>
 
-      <!-- Corners -->
+      <!-- Position markers -->
       <section class="section">
-        <h2 class="section-title" id="cornersTitle">Corners <small>(squares)</small></h2>
-        <div class="format-options format-options-horizontal" id="cornerChips" role="radiogroup" aria-labelledby="cornersTitle">
-          <button type="button" data-corners="sharp" class="format-btn active" role="radio" aria-checked="true">
+        <h2 class="section-title" id="markerTitle">Position Markers</h2>
+        <div class="format-options format-options-horizontal" id="markerChips" role="radiogroup" aria-labelledby="markerTitle">
+          <button type="button" data-marker="square" class="format-btn active" role="radio" aria-checked="true">
             <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-            <span>Sharp</span>
+            <span>Square</span>
           </button>
-          <button type="button" data-corners="rounded" class="format-btn" role="radio" aria-checked="false">
+          <button type="button" data-marker="rounded" class="format-btn" role="radio" aria-checked="false">
             <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
             <span>Rounded</span>
           </button>
-          <button type="button" data-corners="round" class="format-btn" role="radio" aria-checked="false">
+          <button type="button" data-marker="circle" class="format-btn" role="radio" aria-checked="false">
             <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-            <span>Round</span>
+            <span>Circle</span>
           </button>
-        </div>
-      </section>
-
-      <!-- Connect Symbols -->
-      <section class="section">
-        <h2 class="section-title" id="connectTitle">Connect Symbols</h2>
-        <div class="format-options format-options-horizontal" id="connectChips" role="radiogroup" aria-labelledby="connectTitle">
-              <button type="button" data-connect="none" class="format-btn active" role="radio" aria-checked="true">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>Off</span>
-              </button>
-              <button type="button" data-connect="h" class="format-btn" role="radio" aria-checked="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>Horizontal</span>
-              </button>
-              <button type="button" data-connect="v" class="format-btn" role="radio" aria-checked="false">
-                <img class="check-icon" src="icons/icon_checkmark.svg" alt="" width="16" height="16" />
-                <span>Vertical</span>
-              </button>
         </div>
       </section>
 
@@ -141,12 +139,6 @@
           <img id="logoPreview" class="logo-preview hidden" alt="Logo preview" width="32" height="32" />
           <button type="button" class="text-btn muted hidden" id="logoRemove">Remove</button>
         </div>
-        <div class="logo-size hidden" id="logoSizeRow">
-          <label for="logoSize">Size</label>
-          <input id="logoSize" type="range" min="10" max="50" value="22" />
-          <span id="logoSizeValue">22%</span>
-        </div>
-        <p class="note hidden" id="logoWarn" role="status"></p>
       </section>
 
       <!-- File Format & Resolution -->

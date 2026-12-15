@@ -15,8 +15,7 @@
   const resolutionChips = $('#resolutionChips');
   const styleTabs = $('#styleTabs');
   const typeChips = $('#typeChips');
-  const connectChips = $('#connectChips');
-  const cornerChips = $('#cornerChips');
+  const markerChips = $('#markerChips');
   const marginChips = $('#marginChips');
   const transparentToggle = $('#transparentToggle');
   const transparentHint = $('#transparentHint');
@@ -24,10 +23,6 @@
   const logoBtn = $('#logoBtn');
   const logoRemove = $('#logoRemove');
   const logoPreview = $('#logoPreview');
-  const logoSizeRow = $('#logoSizeRow');
-  const logoSizeEl = $('#logoSize');
-  const logoSizeValue = $('#logoSizeValue');
-  const logoWarn = $('#logoWarn');
   const errorEl = $('#qrError');
   const statusEl = $('#status');
   const recentSection = $('#recentSection');
@@ -39,26 +34,27 @@
   const tonguePath = $('#tongue svg path');
 
   // ---------- State ----------
-  const STYLES = ['squares', 'dots', 'diamonds'];
+  // dots-h and dots-v join neighbouring dots into horizontal or vertical lines
+  const PATTERNS = ['squares', 'dots', 'dots-h', 'dots-v'];
+  const MARKERS = ['square', 'rounded', 'circle']; // finder (position) markers
   const FORMATS = ['svg', 'png', 'jpg'];
   const SIZES = [512, 1024, 2048, 4096];
   const MARGINS = [0, 2, 4, 8];
-  const CONNECTS = ['none', 'h', 'v'];
-  // Corner radius of a square module, as a share of its size (0.5 = fully round)
-  const CORNERS = { sharp: 0, rounded: 0.3, round: 0.5 };
 
   const DEFAULTS = {
-    style: 'squares',
+    pattern: 'squares',
+    markers: 'square',
     ftype: 'svg',
     qrColor: '#000000',
     bgColor: '#FFFFFF',
     resolution: 1024,
     margin: 4,
-    connect: 'none',
-    corners: 'sharp',
     transparent: false,
   };
-  const cfg = { ...DEFAULTS, logoSize: 22 };
+  const cfg = { ...DEFAULTS };
+
+  const styleOf = () => (cfg.pattern === 'squares' ? 'squares' : 'dots');
+  const connectOf = () => (cfg.pattern === 'dots-h' ? 'h' : cfg.pattern === 'dots-v' ? 'v' : 'none');
 
   let logo = null; // { img, url }
   let lastQR = null;
@@ -117,28 +113,29 @@
   function sanitize(raw) {
     const out = {};
     if (!raw || typeof raw !== 'object') return out;
-    if (STYLES.includes(raw.style)) out.style = raw.style;
+    // Older saved states and links used style + connect instead of one pattern
+    const base = raw.pattern !== undefined ? raw.pattern : raw.style;
+    if (base === 'dots' && (raw.connect === 'h' || raw.connect === 'v')) out.pattern = `dots-${raw.connect}`;
+    else if (PATTERNS.includes(base)) out.pattern = base;
+    if (MARKERS.includes(raw.markers)) out.markers = raw.markers;
     if (FORMATS.includes(raw.ftype)) out.ftype = raw.ftype;
     if (typeof raw.qrColor === 'string' && isValidHex(raw.qrColor)) out.qrColor = raw.qrColor.toUpperCase();
     if (typeof raw.bgColor === 'string' && isValidHex(raw.bgColor)) out.bgColor = raw.bgColor.toUpperCase();
     if (SIZES.includes(Number(raw.resolution))) out.resolution = Number(raw.resolution);
     if (MARGINS.includes(Number(raw.margin))) out.margin = Number(raw.margin);
-    if (CONNECTS.includes(raw.connect)) out.connect = raw.connect;
-    if (Object.prototype.hasOwnProperty.call(CORNERS, raw.corners)) out.corners = raw.corners;
     if (typeof raw.transparent === 'boolean') out.transparent = raw.transparent;
     return out;
   }
 
   function snapshot() {
     return {
-      style: cfg.style,
+      pattern: cfg.pattern,
+      markers: cfg.markers,
       ftype: cfg.ftype,
       qrColor: cfg.qrColor,
       bgColor: cfg.bgColor,
       resolution: cfg.resolution,
       margin: cfg.margin,
-      connect: cfg.connect,
-      corners: cfg.corners,
       transparent: cfg.transparent,
     };
   }
@@ -230,10 +227,8 @@
 
   // Push the whole config into the controls
   function syncUI() {
-    selectChip(styleTabs, styleTabs.querySelector(`button[data-style="${cfg.style}"]`));
-    selectChip(connectChips, connectChips.querySelector(`button[data-connect="${cfg.connect}"]`));
-    selectChip(cornerChips, cornerChips.querySelector(`button[data-corners="${cfg.corners}"]`));
-    updateCornersUI();
+    selectChip(styleTabs, styleTabs.querySelector(`button[data-pattern="${cfg.pattern}"]`));
+    selectChip(markerChips, markerChips.querySelector(`button[data-marker="${cfg.markers}"]`));
     selectChip(marginChips, marginChips.querySelector(`button[data-margin="${cfg.margin}"]`));
     setQrColor(cfg.qrColor);
     setBgColor(cfg.bgColor);
@@ -242,35 +237,18 @@
   }
 
   styleTabs.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-style]');
+    const btn = e.target.closest('button[data-pattern]');
     if (!btn) return;
     selectChip(styleTabs, btn);
-    cfg.style = btn.dataset.style;
-    updateCornersUI();
-    updateLogoUI();
+    cfg.pattern = btn.dataset.pattern;
     generateQR();
   });
 
-  // Corners only apply to the squares pattern
-  function updateCornersUI() {
-    const off = cfg.style !== 'squares';
-    cornerChips.classList.toggle('disabled', off);
-    $('#cornersTitle').classList.toggle('disabled', off);
-  }
-
-  cornerChips.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-corners]');
+  markerChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-marker]');
     if (!btn) return;
-    selectChip(cornerChips, btn);
-    cfg.corners = btn.dataset.corners;
-    generateQR(false);
-  });
-
-  connectChips.addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-connect]');
-    if (!btn) return;
-    selectChip(connectChips, btn);
-    cfg.connect = btn.dataset.connect;
+    selectChip(markerChips, btn);
+    cfg.markers = btn.dataset.marker;
     generateQR(false);
   });
 
@@ -306,21 +284,16 @@
 
   // ---------- Logo ----------
   const LOGO_MAX_BYTES = 2 * 1024 * 1024;
-  // Largest logo width (% of the code) before we warn. About 20% of the area for solid
-  // shapes; dots hold less ink, so they tolerate less (checked with a ZXing decoder).
-  const logoWarnLimit = () => (cfg.style === 'dots' ? 15 : 44);
+  // Logo width as a share of the code. Dots hold less ink than squares, so the logo is
+  // smaller there (decoder tests: dots stopped scanning above ~14%, squares passed at 30%+).
+  const logoPercent = () => (cfg.pattern === 'squares' ? 22 : 14);
 
   function updateLogoUI() {
     const has = !!logo;
     logoPreview.classList.toggle('hidden', !has);
     logoRemove.classList.toggle('hidden', !has);
-    logoSizeRow.classList.toggle('hidden', !has);
     logoBtn.textContent = has ? 'Replace logo' : 'Upload logo';
     if (has) logoPreview.src = logo.url;
-    logoSizeValue.textContent = `${cfg.logoSize}%`;
-    const tooBig = has && cfg.logoSize > logoWarnLimit();
-    logoWarn.classList.toggle('hidden', !tooBig);
-    logoWarn.textContent = tooBig ? 'Large logo: the code may not scan. Test it before printing.' : '';
   }
 
   logoBtn.addEventListener('click', () => logoInput.click());
@@ -360,16 +333,10 @@
     generateQR(false);
   });
 
-  logoSizeEl.addEventListener('input', () => {
-    cfg.logoSize = parseInt(logoSizeEl.value, 10);
-    updateLogoUI();
-    generateQR(false);
-  });
-
   // Square area (in modules) cleared for the logo, or null when there is no logo
   function logoZone(n) {
     if (!logo) return null;
-    const side = (n * cfg.logoSize) / 100;
+    const side = (n * logoPercent()) / 100;
     const half = side / 2 + 0.5; // half a module of padding
     return { lo: n / 2 - half, hi: n / 2 + half, side };
   }
@@ -417,18 +384,29 @@
   }
 
   // ---------- Geometry ----------
+  // Path of a (rounded) rectangle; r = 0 gives a plain rectangle
+  function rrPath(x, y, w, h, r) {
+    if (r <= 0) return `M${x} ${y}H${x + w}V${y + h}H${x}Z`;
+    return `M${x + r} ${y}H${x + w - r}A${r} ${r} 0 0 1 ${x + w} ${y + r}V${y + h - r}A${r} ${r} 0 0 1 ${x + w - r} ${y + h}H${x + r}A${r} ${r} 0 0 1 ${x} ${y + h - r}V${y + r}A${r} ${r} 0 0 1 ${x + r} ${y}Z`;
+  }
+
+  // Corner radii in modules: outer ring, ring hole, inner square
+  const MARKER_RADII = { square: [0, 0, 0], rounded: [2, 1, 0.8], circle: [3.5, 2.5, 1.5] };
+
   // Returns drawing primitives in pixel units, shared by the SVG and canvas renderers.
   function buildShapes(qr, cell, off) {
     const n = qr.getModuleCount();
     const zone = logoZone(n);
+    const finders = [[0, 0], [0, n - 7], [n - 7, 0]]; // top-left corner of each 7x7 marker
+    const inFinder = (r, c) => finders.some(([fr, fc]) => r >= fr && r < fr + 7 && c >= fc && c < fc + 7);
     const on = (r, c) => {
-      if (!qr.isDark(r, c)) return false;
+      if (!qr.isDark(r, c) || inFinder(r, c)) return false;
       if (zone && c + 1 > zone.lo && c < zone.hi && r + 1 > zone.lo && r < zone.hi) return false;
       return true;
     };
 
     const shapes = [];
-    const hd = cell * 0.765 * Math.SQRT1_2; // half diagonal of a diamond
+    const dots = styleOf() === 'dots';
 
     // A run of `len` modules starting at (r, c), laid out along `axis`
     function emit(r, c, len, axis) {
@@ -437,30 +415,11 @@
       const y = off + r * cell;
       const w = horizontal ? len * cell : cell;
       const h = horizontal ? cell : len * cell;
-
-      if (cfg.style === 'dots') {
-        if (len === 1) shapes.push({ t: 'circle', cx: x + cell / 2, cy: y + cell / 2, r: cell / 2 });
-        else shapes.push({ t: 'rect', x, y, w, h, rx: cell / 2 });
-      } else if (cfg.style === 'diamonds') {
-        const cx0 = x + cell / 2;
-        const cy0 = y + cell / 2;
-        const cx1 = horizontal ? cx0 + (len - 1) * cell : cx0;
-        const cy1 = horizontal ? cy0 : cy0 + (len - 1) * cell;
-        let pts;
-        if (len === 1) {
-          pts = [[cx0 - hd, cy0], [cx0, cy0 - hd], [cx0 + hd, cy0], [cx0, cy0 + hd]];
-        } else if (horizontal) {
-          pts = [[cx0 - hd, cy0], [cx0, cy0 - hd], [cx1, cy0 - hd], [cx1 + hd, cy0], [cx1, cy0 + hd], [cx0, cy0 + hd]];
-        } else {
-          pts = [[cx0, cy0 - hd], [cx0 + hd, cy0], [cx0 + hd, cy1], [cx0, cy1 + hd], [cx0 - hd, cy1], [cx0 - hd, cy0]];
-        }
-        shapes.push({ t: 'poly', pts });
-      } else {
-        shapes.push({ t: 'rect', x, y, w, h, rx: CORNERS[cfg.corners] * cell });
-      }
+      if (dots && len === 1) shapes.push({ t: 'circle', cx: x + cell / 2, cy: y + cell / 2, r: cell / 2 });
+      else shapes.push({ t: 'rect', x, y, w, h, rx: dots ? cell / 2 : 0 });
     }
 
-    if (cfg.connect === 'v') {
+    if (connectOf() === 'v') {
       for (let c = 0; c < n; c++) {
         let r = 0;
         while (r < n) {
@@ -472,7 +431,7 @@
         }
       }
     } else {
-      const link = cfg.connect === 'h';
+      const link = connectOf() === 'h';
       for (let r = 0; r < n; r++) {
         let c = 0;
         while (c < n) {
@@ -483,6 +442,19 @@
           c = end + 1;
         }
       }
+    }
+
+    // Position markers are drawn as whole shapes: a ring and a filled center
+    const [ro, ri, rc] = MARKER_RADII[cfg.markers];
+    for (const [fr, fc] of finders) {
+      const x = off + fc * cell;
+      const y = off + fr * cell;
+      shapes.push({
+        t: 'path',
+        evenodd: true,
+        d: rrPath(x, y, 7 * cell, 7 * cell, ro * cell) + rrPath(x + cell, y + cell, 5 * cell, 5 * cell, ri * cell),
+      });
+      shapes.push({ t: 'path', d: rrPath(x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell, rc * cell) });
     }
     return shapes;
   }
@@ -533,8 +505,10 @@
     for (const s of buildShapes(qr, cell, off)) {
       if (s.t === 'circle') {
         g.appendChild(mk('circle', { cx: s.cx, cy: s.cy, r: s.r }));
-      } else if (s.t === 'poly') {
-        g.appendChild(mk('polygon', { points: s.pts.map((p) => p.join(',')).join(' ') }));
+      } else if (s.t === 'path') {
+        const attrs = { d: s.d };
+        if (s.evenodd) attrs['fill-rule'] = 'evenodd';
+        g.appendChild(mk('path', attrs));
       } else {
         const attrs = { x: s.x, y: s.y, width: s.w, height: s.h };
         if (s.rx) { attrs.rx = s.rx; attrs.ry = s.rx; }
@@ -573,11 +547,8 @@
         ctx.beginPath();
         ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
         ctx.fill();
-      } else if (s.t === 'poly') {
-        ctx.beginPath();
-        s.pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])));
-        ctx.closePath();
-        ctx.fill();
+      } else if (s.t === 'path') {
+        ctx.fill(new Path2D(s.d), s.evenodd ? 'evenodd' : 'nonzero');
       } else if (s.rx) {
         // Rounded rectangle; the radius can't exceed half of the short side
         const r = Math.min(s.rx, s.w / 2, s.h / 2);
@@ -761,19 +732,19 @@
     }
   });
 
-  const HASH_KEYS = { d: 'text', s: 'style', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', o: 'corners', t: 'transparent' };
+  // k (connect) is only read, for links made before patterns were merged
+  const HASH_KEYS = { d: 'text', s: 'pattern', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', e: 'markers', t: 'transparent' };
 
   function stateToHash() {
     const p = new URLSearchParams();
     p.set('d', dataEl.value.trim());
-    p.set('s', cfg.style);
+    p.set('s', cfg.pattern);
     p.set('c', cfg.qrColor.slice(1));
     p.set('b', cfg.bgColor.slice(1));
     p.set('f', cfg.ftype);
     p.set('r', String(cfg.resolution));
     p.set('m', String(cfg.margin));
-    p.set('k', cfg.connect);
-    p.set('o', cfg.corners);
+    p.set('e', cfg.markers);
     p.set('t', cfg.transparent ? '1' : '0');
     return p.toString();
   }
@@ -884,7 +855,7 @@
   });
 
   // Save settings whenever a control changes
-  [styleTabs, connectChips, marginChips, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl, transparentToggle].forEach((el) => {
+  [styleTabs, markerChips, marginChips, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl, transparentToggle].forEach((el) => {
     el.addEventListener('click', () => setTimeout(saveSettings, 0));
     el.addEventListener('input', () => setTimeout(saveSettings, 0));
     el.addEventListener('change', () => setTimeout(saveSettings, 0));

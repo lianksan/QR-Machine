@@ -45,6 +45,32 @@ html, body {
   }
 }
 
+/* Desktop: the machine and the preview stay in place, only the form scrolls */
+@media (min-width: 1201px) {
+  .app {
+    height: 100vh;
+    min-height: 0;
+    overflow: hidden;
+  }
+
+  main {
+    height: 100vh;
+    overflow-y: auto;
+    width: 480px;
+    padding-right: 20px;
+    scrollbar-width: thin;
+    scrollbar-color: #555 transparent;
+  }
+
+  main > * {
+    flex-shrink: 0;
+  }
+
+  .qr-container {
+    flex-shrink: 0;
+  }
+}
+
 main {
   display: flex;
   flex-direction: column;
@@ -486,24 +512,6 @@ header h1 {
   object-fit: contain;
   border-radius: 4px;
   background: #2a2a2a;
-}
-
-.logo-size {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  color: #ccc;
-  font-size: 14px;
-}
-
-.logo-size input {
-  flex: 1;
-  accent-color: #D9FF82;
-}
-
-.logo-size span {
-  min-width: 36px;
-  text-align: right;
 }
 
 .note {
