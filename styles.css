@@ -6,13 +6,36 @@
   box-sizing: border-box;
 }
 
+:root {
+  --bg: #333;
+  --fg: #fff;
+  --fg-dim: #ccc;
+  --fg-mute: #999;
+  --surface: #2a2a2a;
+  --border: #555;
+  --accent-text: #D9FF82;
+  --error: #ff8a80;
+}
+
+:root[data-theme="light"] {
+  --bg: #f2f2f2;
+  --fg: #111;
+  --fg-dim: #555;
+  --fg-mute: #777;
+  --surface: #e2e2e2;
+  --border: #b5b5b5;
+  --accent-text: #4a6a00;
+  --error: #c62828;
+}
+
 html, body {
   height: 100%;
   margin: 0;
   padding: 0;
   font-family: Inter, sans-serif;
-  background-color: #333;
-  color: #ffffff;
+  background-color: var(--bg);
+  color: var(--fg);
+  transition: background-color 0.3s ease, color 0.3s ease;
   /* overflow: auto; */
 }
 
@@ -45,28 +68,21 @@ html, body {
   }
 }
 
-/* Desktop: the machine and the preview stay in place, only the form scrolls */
+/* Desktop: the page scrolls natively; the machine and the preview stay in view */
 @media (min-width: 1201px) {
   .app {
+    overflow: visible;
+    scroll-behavior: auto;
+    align-items: flex-start;
+  }
+
+  .app .qr-container {
+    position: sticky;
+    top: 0;
+    align-self: flex-start;
     height: 100vh;
-    min-height: 0;
-    overflow: hidden;
-  }
-
-  main {
-    height: 100vh;
-    overflow-y: auto;
-    width: 480px;
-    padding-right: 20px;
-    scrollbar-width: thin;
-    scrollbar-color: #555 transparent;
-  }
-
-  main > * {
-    flex-shrink: 0;
-  }
-
-  .qr-container {
+    min-height: 540px;
+    justify-content: center;
     flex-shrink: 0;
   }
 }
@@ -100,7 +116,7 @@ header h1 {
   font-size: 52px;
   font-weight: 800;
   margin: 0px 0px 4px 0px;
-  color: #ffffff;
+  color: var(--fg);
 }
 
 @media (max-width: 364px) {
@@ -110,7 +126,7 @@ header h1 {
 }
 
 .subtitle {
-  color: #ccc;
+  color: var(--fg-dim);
   font-size: 14px;
   font-weight: 400;
   margin: 0;
@@ -118,11 +134,11 @@ header h1 {
 
 .subtitle a {
   text-decoration: underline;
-  color: #ccc;
+  color: var(--fg-dim);
 }
 
 .subtitle a:hover {
-  color: #fff;
+  color: var(--fg);
 }
 
 .section {
@@ -135,7 +151,7 @@ header h1 {
 .section-title {
   font-size: 18px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--fg);
   margin: 0;
 }
 
@@ -151,10 +167,10 @@ header h1 {
   width: 100%;
   height: 52px;
   padding: 0px 106px 0px 16px;
-  background-color: #2a2a2a;
+  background-color: var(--surface);
   border: 2px solid transparent;
   border-radius: 8px;
-  color: #fff;
+  color: var(--fg);
   font-size: 18px;
   font-weight: 600;
   outline: none;
@@ -166,11 +182,11 @@ header h1 {
 }
 
 .input::placeholder {
-  color: #555;
+  color: var(--border);
 }
 
 .input:hover, .input:focus {
-  border-color: #555;
+  border-color: var(--border);
 }
 
 .paste-btn {
@@ -182,7 +198,7 @@ header h1 {
   height: 60px;
   padding: 0px 16px;
   background: none;
-  color: #D9FF82;
+  color: var(--accent-text);
   border: none;
   font-size: 18px;
   font-weight: 600;
@@ -229,22 +245,22 @@ header h1 {
   height: 48px;
   width: auto;
   display: block;
-  fill: #ccc;
+  fill: var(--fg-dim);
 }
 
 .pattern-btn svg.pattern-icon {
   height: 48px;
   width: auto;
   display: block;
-  color: #ccc;
+  color: var(--fg-dim);
 }
 
 .pattern-btn:hover svg.pattern-icon {
-  color: #fff;
+  color: var(--fg);
 }
 
 .pattern-btn.active svg.pattern-icon {
-  color: #D9FF82;
+  color: var(--accent-text);
 }
 
 /* Colors */
@@ -302,10 +318,10 @@ header h1 {
   padding: 0px 16px;
   height: 52px;
   width: 100%;
-  background-color: #2a2a2a;
+  background-color: var(--surface);
   border: 2px solid transparent;
   border-radius: 8px;
-  color: #ffffff;
+  color: var(--fg);
   font-size: 18px;
   font-weight: 600;
   text-transform: uppercase;
@@ -313,11 +329,11 @@ header h1 {
 }
 
 .hex-input::placeholder {
-  color: #555;
+  color: var(--border);
 }
 
 .hex-input:hover, .hex-input:focus {
-  border-color: #555;
+  border-color: var(--border);
 }
 
 /* File Format & Resolution */
@@ -368,7 +384,7 @@ header h1 {
   height: 48px;
   background-color: transparent;
   border: none;
-  color: #ccc;
+  color: var(--fg-dim);
   font-size: 18px;
   font-weight: 600;
   cursor: pointer;
@@ -382,11 +398,11 @@ header h1 {
 }
 
 .format-btn:hover {
-  color: #fff;
+  color: var(--fg);
 }
 
 .format-btn.active {
-  color: #D9FF82;
+  color: var(--accent-text);
 }
 
 .check-icon {
@@ -395,7 +411,7 @@ header h1 {
 
 .format-btn.active .check-icon {
   display: block;
-  color: #D9FF82;
+  color: var(--accent-text);
 }
 
 /* Download Button */
@@ -439,13 +455,77 @@ header h1 {
   );
 }
 
+/* Position markers, theme toggle */
+
+.hint {
+  margin: -4px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--fg-mute);
+}
+
+.marker-btn {
+  flex-direction: column;
+  height: auto;
+  gap: 6px;
+}
+
+.marker-btn .caption {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--fg-mute);
+}
+
+.marker-btn:hover .caption,
+.marker-btn.active .caption {
+  color: var(--fg);
+}
+
+.theme-toggle {
+  position: fixed;
+  top: 20px;
+  right: 24px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  background: none;
+  border: none;
+  border-radius: 50%;
+  color: var(--fg-dim);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.theme-toggle:hover {
+  color: var(--fg);
+}
+
+.theme-toggle .bulb-glass {
+  fill: transparent;
+  transition: fill 0.3s ease;
+}
+
+:root[data-theme="light"] .theme-toggle .bulb-glass {
+  fill: #ffd84d;
+}
+
+/* Lime icons are unreadable on the light theme */
+:root[data-theme="light"] .paste-btn img,
+:root[data-theme="light"] .check-icon {
+  filter: brightness(0.4) saturate(1.3);
+}
+
 /* Transparent toggle, logo, actions, recent */
 
 .section-title small,
 .toggle small {
   font-size: 14px;
   font-weight: 400;
-  color: #ccc;
+  color: var(--fg-dim);
 }
 
 .toggle {
@@ -454,7 +534,7 @@ header h1 {
   gap: 12px;
   font-size: 18px;
   font-weight: 600;
-  color: #fff;
+  color: var(--fg);
   cursor: pointer;
 }
 
@@ -480,7 +560,7 @@ header h1 {
   height: 32px;
   background: none;
   border: none;
-  color: #D9FF82;
+  color: var(--accent-text);
   font: inherit;
   font-size: 16px;
   font-weight: 600;
@@ -488,7 +568,7 @@ header h1 {
 }
 
 .text-btn.muted {
-  color: #ccc;
+  color: var(--fg-dim);
 }
 
 .text-btn:hover:not(:disabled) {
@@ -511,13 +591,13 @@ header h1 {
   height: 32px;
   object-fit: contain;
   border-radius: 4px;
-  background: #2a2a2a;
+  background: var(--surface);
 }
 
 .note {
   margin: 0;
   font-size: 14px;
-  color: #ccc;
+  color: var(--fg-dim);
 }
 
 .note:empty {
@@ -525,7 +605,7 @@ header h1 {
 }
 
 .note.error {
-  color: #ff8a80;
+  color: var(--error);
 }
 
 .actions {
@@ -554,7 +634,7 @@ header h1 {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #2a2a2a;
+  background: var(--surface);
   border-radius: 8px;
 }
 
@@ -564,7 +644,7 @@ header h1 {
   padding: 10px 12px;
   background: none;
   border: none;
-  color: #ccc;
+  color: var(--fg-dim);
   font: inherit;
   font-size: 14px;
   text-align: left;
@@ -575,21 +655,21 @@ header h1 {
 }
 
 .recent-open:hover {
-  color: #fff;
+  color: var(--fg);
 }
 
 .recent-del {
   padding: 0 12px;
   background: none;
   border: none;
-  color: #999;
+  color: var(--fg-mute);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
 }
 
 .recent-del:hover {
-  color: #fff;
+  color: var(--fg);
 }
 
 #previewQR.stale {
@@ -643,7 +723,8 @@ header h1 {
   height: 32px;
   background: #2a2a2a;
   border-radius: 16px;
-  transition: transform 0.1s ease-out;
+  scale: var(--pupil-scale, 1);
+  transition: transform 0.1s ease-out, scale 0.35s ease;
 }
 
 #lips {

@@ -886,15 +886,43 @@
     y: 0,
   }));
 
-  let maxOffset = 24; // max pupil offset (px)
+  // Pupils dilate in the dark and shrink in the light
+  const PUPIL_SCALE = { dark: 1.25, light: 0.7 };
+  let pupilScale = PUPIL_SCALE.dark;
+
+  let maxOffset = 24; // max pupil offset (px): the pupil must stay inside the white of the eye
   const sensitivity = 0.12;
   const smoothing = 0.18; // 0..1, higher catches up faster
 
-  const checkScreenSize = () => {
-    maxOffset = window.innerWidth <= 1200 ? 16 : 24;
-  };
-  checkScreenSize();
-  window.addEventListener('resize', checkScreenSize);
+  function updateMaxOffset() {
+    const e = eyes[0];
+    if (!e) return;
+    maxOffset = Math.max(0, e.white.offsetWidth / 2 - (e.pupil.offsetWidth / 2) * pupilScale);
+  }
+  updateMaxOffset();
+  window.addEventListener('resize', updateMaxOffset);
+
+  // ---------- Theme ----------
+  const themeBtn = $('#themeToggle');
+
+  function applyTheme(theme, persist) {
+    const light = theme === 'light';
+    if (light) document.documentElement.dataset.theme = 'light';
+    else delete document.documentElement.dataset.theme;
+    themeBtn.setAttribute('aria-pressed', String(light));
+    themeBtn.setAttribute('aria-label', light ? 'Turn the light off' : 'Turn the light on');
+    pupilScale = light ? PUPIL_SCALE.light : PUPIL_SCALE.dark;
+    document.documentElement.style.setProperty('--pupil-scale', String(pupilScale));
+    updateMaxOffset();
+    if (lastPointer) track(lastPointer.x, lastPointer.y);
+    if (persist) {
+      try { localStorage.setItem('qrm.theme', theme); } catch (e) { /* storage unavailable */ }
+    }
+  }
+
+  themeBtn.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true);
+  });
 
   // Eye centers are measured on resize/scroll, not on every pointer move
   function updateEyeCenters() {
@@ -920,8 +948,9 @@
         s.x = s.tx;
         s.y = s.ty;
       }
-      const x = Math.round(s.x * 100) / 100;
-      const y = Math.round(s.y * 100) / 100;
+      // The CSS scale also scales the translation, so divide it out
+      const x = Math.round((s.x / pupilScale) * 100) / 100;
+      const y = Math.round((s.y / pupilScale) * 100) / 100;
       s.pupil.style.transform = `translate3d(${x}px, ${y}px, 0)`;
     });
     // Idle: stop the loop until the pointer moves again
@@ -932,7 +961,9 @@
     if (rafId === null && !document.hidden) rafId = requestAnimationFrame(tick);
   }
 
+  let lastPointer = null;
   function track(clientX, clientY) {
+    lastPointer = { x: clientX, y: clientY };
     eyes.forEach((s) => {
       const dx = clientX - s.cx;
       const dy = clientY - s.cy;
@@ -953,6 +984,8 @@
   };
   document.addEventListener('touchstart', onTouch, { passive: true });
   document.addEventListener('touchmove', onTouch, { passive: true });
+
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', false);
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
