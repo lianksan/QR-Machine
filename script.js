@@ -16,6 +16,7 @@
   const styleTabs = $('#styleTabs');
   const typeChips = $('#typeChips');
   const connectChips = $('#connectChips');
+  const cornerChips = $('#cornerChips');
   const marginChips = $('#marginChips');
   const transparentToggle = $('#transparentToggle');
   const transparentHint = $('#transparentHint');
@@ -43,6 +44,8 @@
   const SIZES = [512, 1024, 2048, 4096];
   const MARGINS = [0, 2, 4, 8];
   const CONNECTS = ['none', 'h', 'v'];
+  // Corner radius of a square module, as a share of its size (0.5 = fully round)
+  const CORNERS = { sharp: 0, rounded: 0.3, round: 0.5 };
 
   const DEFAULTS = {
     style: 'squares',
@@ -52,6 +55,7 @@
     resolution: 1024,
     margin: 4,
     connect: 'none',
+    corners: 'sharp',
     transparent: false,
   };
   const cfg = { ...DEFAULTS, logoSize: 22 };
@@ -120,6 +124,7 @@
     if (SIZES.includes(Number(raw.resolution))) out.resolution = Number(raw.resolution);
     if (MARGINS.includes(Number(raw.margin))) out.margin = Number(raw.margin);
     if (CONNECTS.includes(raw.connect)) out.connect = raw.connect;
+    if (Object.prototype.hasOwnProperty.call(CORNERS, raw.corners)) out.corners = raw.corners;
     if (typeof raw.transparent === 'boolean') out.transparent = raw.transparent;
     return out;
   }
@@ -133,6 +138,7 @@
       resolution: cfg.resolution,
       margin: cfg.margin,
       connect: cfg.connect,
+      corners: cfg.corners,
       transparent: cfg.transparent,
     };
   }
@@ -226,6 +232,8 @@
   function syncUI() {
     selectChip(styleTabs, styleTabs.querySelector(`button[data-style="${cfg.style}"]`));
     selectChip(connectChips, connectChips.querySelector(`button[data-connect="${cfg.connect}"]`));
+    selectChip(cornerChips, cornerChips.querySelector(`button[data-corners="${cfg.corners}"]`));
+    updateCornersUI();
     selectChip(marginChips, marginChips.querySelector(`button[data-margin="${cfg.margin}"]`));
     setQrColor(cfg.qrColor);
     setBgColor(cfg.bgColor);
@@ -238,8 +246,24 @@
     if (!btn) return;
     selectChip(styleTabs, btn);
     cfg.style = btn.dataset.style;
+    updateCornersUI();
     updateLogoUI();
     generateQR();
+  });
+
+  // Corners only apply to the squares pattern
+  function updateCornersUI() {
+    const off = cfg.style !== 'squares';
+    cornerChips.classList.toggle('disabled', off);
+    $('#cornersTitle').classList.toggle('disabled', off);
+  }
+
+  cornerChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-corners]');
+    if (!btn) return;
+    selectChip(cornerChips, btn);
+    cfg.corners = btn.dataset.corners;
+    generateQR(false);
   });
 
   connectChips.addEventListener('click', (e) => {
@@ -432,7 +456,7 @@
         }
         shapes.push({ t: 'poly', pts });
       } else {
-        shapes.push({ t: 'rect', x, y, w, h, rx: 0 });
+        shapes.push({ t: 'rect', x, y, w, h, rx: CORNERS[cfg.corners] * cell });
       }
     }
 
@@ -555,13 +579,14 @@
         ctx.closePath();
         ctx.fill();
       } else if (s.rx) {
-        const r = s.rx; // capsule: r is half of the short side
+        // Rounded rectangle; the radius can't exceed half of the short side
+        const r = Math.min(s.rx, s.w / 2, s.h / 2);
         ctx.beginPath();
         ctx.moveTo(s.x + r, s.y);
-        ctx.lineTo(s.x + s.w - r, s.y);
-        ctx.arc(s.x + s.w - r, s.y + r, r, -Math.PI / 2, Math.PI / 2);
-        ctx.lineTo(s.x + r, s.y + s.h);
-        ctx.arc(s.x + r, s.y + r, r, Math.PI / 2, Math.PI * 1.5);
+        ctx.arcTo(s.x + s.w, s.y, s.x + s.w, s.y + s.h, r);
+        ctx.arcTo(s.x + s.w, s.y + s.h, s.x, s.y + s.h, r);
+        ctx.arcTo(s.x, s.y + s.h, s.x, s.y, r);
+        ctx.arcTo(s.x, s.y, s.x + s.w, s.y, r);
         ctx.closePath();
         ctx.fill();
       } else {
@@ -736,7 +761,7 @@
     }
   });
 
-  const HASH_KEYS = { d: 'text', s: 'style', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', t: 'transparent' };
+  const HASH_KEYS = { d: 'text', s: 'style', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', o: 'corners', t: 'transparent' };
 
   function stateToHash() {
     const p = new URLSearchParams();
@@ -748,6 +773,7 @@
     p.set('r', String(cfg.resolution));
     p.set('m', String(cfg.margin));
     p.set('k', cfg.connect);
+    p.set('o', cfg.corners);
     p.set('t', cfg.transparent ? '1' : '0');
     return p.toString();
   }

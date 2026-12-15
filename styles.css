@@ -328,6 +328,7 @@ header h1 {
   pointer-events: none;
 }
 
+.section-title.disabled,
 .format-column .section-title.disabled {
   opacity: 0.3;
 }
