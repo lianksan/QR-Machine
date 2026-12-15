@@ -13,10 +13,8 @@
   const pasteBtn = $('#pasteBtn');
   const colorEl = $('#color');
   const colorHexEl = $('#colorHex');
-  const colorSwatch = $('#colorSwatch');
   const bgColorEl = $('#bgColor');
   const bgColorHexEl = $('#bgColorHex');
-  const bgColorSwatch = $('#bgColorSwatch');
   const resolutionChips = $('#resolutionChips');
   const styleTabs = $('#styleTabs');
   const typeChips = $('#typeChips');
@@ -72,13 +70,6 @@
   // ---------- Helpers ----------
   function isValidHex(hex) {
     return /^#[0-9A-F]{6}$/i.test(hex);
-  }
-
-  function hexToRgba(hex, opacity) {
-    const r = parseInt(hex.slice(1, 3), 16);
-    const g = parseInt(hex.slice(3, 5), 16);
-    const b = parseInt(hex.slice(5, 7), 16);
-    return `rgba(${r}, ${g}, ${b}, ${opacity})`;
   }
 
   function normalizeHex(val) {
@@ -150,15 +141,12 @@
     cfg.qrColor = hex;
     colorEl.value = hex;
     if (syncText) colorHexEl.value = hex;
-    colorSwatch.style.backgroundColor = hex;
-    tongueTop.style.borderBottomColor = hexToRgba(hex, 0.2);
   }
 
   function setBgColor(hex, syncText = true) {
     cfg.bgColor = hex;
     bgColorEl.value = hex;
     if (syncText) bgColorHexEl.value = hex;
-    bgColorSwatch.style.backgroundColor = hex;
     tongueTop.style.backgroundColor = hex;
     tonguePath.setAttribute('fill', hex);
   }
@@ -167,7 +155,6 @@
     setQrColor(e.target.value.toUpperCase());
     generateQR();
   });
-  colorSwatch.addEventListener('click', () => colorEl.click());
   colorHexEl.addEventListener('input', (e) => {
     const val = normalizeHex(e.target.value);
     if (isValidHex(val)) {
@@ -185,7 +172,6 @@
     setBgColor(e.target.value.toUpperCase());
     generateQR();
   });
-  bgColorSwatch.addEventListener('click', () => bgColorEl.click());
   bgColorHexEl.addEventListener('input', (e) => {
     const val = normalizeHex(e.target.value);
     if (isValidHex(val)) {
@@ -729,9 +715,6 @@
     }
   });
 
-  dlBtn.addEventListener('mouseenter', () => dataEl.classList.add('wobble'));
-  dlBtn.addEventListener('mouseleave', () => dataEl.classList.remove('wobble'));
-
   dlBtn.addEventListener('click', () => {
     if (!lastUrl) return;
     const a = document.createElement('a');
@@ -911,102 +894,82 @@
     white: pupil.closest('.white'),
     cx: 0,
     cy: 0,
-    tx: 0, // target
-    ty: 0,
-    x: 0, // current
+    x: 0,
     y: 0,
   }));
 
   // Pupils dilate in the dark and shrink in the light
-  const PUPIL_SCALE = { dark: 1.25, light: 0.7 };
-  let pupilScale = PUPIL_SCALE.dark;
-
-  let maxOffset = 24; // max pupil offset (px): the pupil must stay inside the white of the eye
+  const PUPIL_SCALE = { dark: 1.25, light: 0.85 };
+  let scaleTarget = PUPIL_SCALE.dark;
+  let scaleNow = scaleTarget;
+  let whiteR = 0;
+  let pupilR = 0;
   const sensitivity = 0.12;
-  const smoothing = 0.18; // 0..1, higher catches up faster
+  let pointer = null;
 
-  function updateMaxOffset() {
+  function measure() {
     const e = eyes[0];
     if (!e) return;
-    maxOffset = Math.max(0, e.white.offsetWidth / 2 - (e.pupil.offsetWidth / 2) * pupilScale);
-  }
-  updateMaxOffset();
-  window.addEventListener('resize', updateMaxOffset);
-
-  // ---------- Theme ----------
-  const themeBtn = $('#themeToggle');
-
-  function applyTheme(theme, persist) {
-    const light = theme === 'light';
-    // Switch colors instantly: suspend transitions (except the pupils') for two frames
-    const root = document.documentElement;
-    root.classList.add('theme-instant');
-    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-instant')));
-    if (light) document.documentElement.dataset.theme = 'light';
-    else delete document.documentElement.dataset.theme;
-    themeBtn.setAttribute('aria-pressed', String(light));
-    themeBtn.setAttribute('aria-label', light ? 'Turn the light off' : 'Turn the light on');
-    pupilScale = light ? PUPIL_SCALE.light : PUPIL_SCALE.dark;
-    document.documentElement.style.setProperty('--pupil-scale', String(pupilScale));
-    updateMaxOffset();
-    if (lastPointer) track(lastPointer.x, lastPointer.y);
-    if (persist) {
-      try { localStorage.setItem('qrm.theme', theme); } catch (e) { /* storage unavailable */ }
-    }
-  }
-
-  themeBtn.addEventListener('click', () => {
-    applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true);
-  });
-
-  // Eye centers are measured on resize/scroll, not on every pointer move
-  function updateEyeCenters() {
+    whiteR = e.white.offsetWidth / 2;
+    pupilR = e.pupil.offsetWidth / 2; // layout size, unaffected by the scale transform
     eyes.forEach((s) => {
       const r = s.white.getBoundingClientRect();
       s.cx = r.left + r.width / 2;
       s.cy = r.top + r.height / 2;
     });
   }
-  updateEyeCenters();
-  window.addEventListener('resize', updateEyeCenters);
-  window.addEventListener('scroll', updateEyeCenters, { passive: true });
+  measure();
+  window.addEventListener('resize', measure);
+  window.addEventListener('scroll', measure, { passive: true });
 
+  // One loop moves the pupils and animates their size, so a pupil can never leave the white:
+  // the allowed offset is recomputed from the current size on every frame.
   let rafId = null;
-  function tick() {
-    let moving = false;
+  let lastTime = 0;
+  function tick(now) {
+    const dt = Math.min(64, lastTime ? now - lastTime : 16);
+    lastTime = now;
+    const kPos = 1 - Math.exp(-dt / 70);
+    const kScale = 1 - Math.exp(-dt / 90);
+
+    scaleNow += (scaleTarget - scaleNow) * kScale;
+    if (Math.abs(scaleTarget - scaleNow) < 0.002) scaleNow = scaleTarget;
+    const limit = Math.max(0, whiteR - pupilR * scaleNow);
+
+    let moving = scaleNow !== scaleTarget;
     eyes.forEach((s) => {
-      s.x += (s.tx - s.x) * smoothing;
-      s.y += (s.ty - s.y) * smoothing;
-      if (Math.abs(s.tx - s.x) > 0.01 || Math.abs(s.ty - s.y) > 0.01) {
-        moving = true;
-      } else {
-        s.x = s.tx;
-        s.y = s.ty;
+      let tx = 0;
+      let ty = 0;
+      if (pointer) {
+        const dx = pointer.x - s.cx;
+        const dy = pointer.y - s.cy;
+        const dist = Math.hypot(dx, dy) || 1;
+        const mag = Math.min(limit, dist * sensitivity);
+        tx = (dx / dist) * mag;
+        ty = (dy / dist) * mag;
       }
-      // The CSS scale also scales the translation, so divide it out
-      const x = Math.round((s.x / pupilScale) * 100) / 100;
-      const y = Math.round((s.y / pupilScale) * 100) / 100;
-      s.pupil.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      s.x += (tx - s.x) * kPos;
+      s.y += (ty - s.y) * kPos;
+      const d = Math.hypot(s.x, s.y);
+      if (d > limit) {
+        s.x *= limit / d;
+        s.y *= limit / d;
+      }
+      if (Math.abs(tx - s.x) > 0.05 || Math.abs(ty - s.y) > 0.05) moving = true;
+      s.pupil.style.transform = `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0) scale(${scaleNow.toFixed(3)})`;
     });
-    // Idle: stop the loop until the pointer moves again
+
+    // Idle: stop the loop until the pointer moves or the theme changes
     rafId = moving ? requestAnimationFrame(tick) : null;
+    if (!moving) lastTime = 0;
   }
 
   function wake() {
     if (rafId === null && !document.hidden) rafId = requestAnimationFrame(tick);
   }
 
-  let lastPointer = null;
   function track(clientX, clientY) {
-    lastPointer = { x: clientX, y: clientY };
-    eyes.forEach((s) => {
-      const dx = clientX - s.cx;
-      const dy = clientY - s.cy;
-      const dist = Math.hypot(dx, dy) || 1;
-      const mag = Math.min(maxOffset, dist * sensitivity);
-      s.tx = (dx / dist) * mag;
-      s.ty = (dy / dist) * mag;
-    });
+    pointer = { x: clientX, y: clientY };
     wake();
   }
 
@@ -1020,14 +983,40 @@
   document.addEventListener('touchstart', onTouch, { passive: true });
   document.addEventListener('touchmove', onTouch, { passive: true });
 
-  applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', false);
-
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       if (rafId !== null) cancelAnimationFrame(rafId);
       rafId = null;
+      lastTime = 0;
     } else {
       wake();
     }
   });
+
+  // ---------- Theme ----------
+  const themeBtn = $('#themeToggle');
+
+  function applyTheme(theme, persist, instantPupils) {
+    const light = theme === 'light';
+    // Switch colors instantly: suspend transitions for two frames
+    const root = document.documentElement;
+    root.classList.add('theme-instant');
+    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-instant')));
+    if (light) root.dataset.theme = 'light';
+    else delete root.dataset.theme;
+    themeBtn.setAttribute('aria-pressed', String(light));
+    themeBtn.setAttribute('aria-label', light ? 'Turn the light off' : 'Turn the light on');
+    scaleTarget = light ? PUPIL_SCALE.light : PUPIL_SCALE.dark;
+    if (instantPupils) scaleNow = scaleTarget;
+    if (persist) {
+      try { localStorage.setItem('qrm.theme', theme); } catch (e) { /* storage unavailable */ }
+    }
+    measure();
+    tick(performance.now());
+  }
+
+  themeBtn.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true, false);
+  });
+  applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', false, true);
 })();

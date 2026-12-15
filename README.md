@@ -3,7 +3,7 @@
 Free QR code generator. No ads, no login, no server: everything runs in the browser.
 
 - Patterns: squares, dots, dots joined into horizontal lines, dots joined into vertical lines
-- Position markers (the three big corner squares) as square, rounded or circle
+- corner markers (the three big corner squares) as square, rounded or circle
 - Colors, transparent background, margin (quiet zone), optional logo in the center
 - Export: SVG, PNG, JPG (512 to 4096 px), copy as image, shareable link
 - Settings and the last 10 codes are kept in your browser's `localStorage` only
