@@ -33,9 +33,6 @@
   const previewQREl = $('#previewQR');
   const machineEl = $('#machine');
   const outletEl = $('#outlet');
-  const sheetEl = $('#sheet');
-  const paperEl = sheetEl.querySelector('.paper');
-  const castEls = Array.from(outletEl.querySelectorAll('.cast'));
 
   // ---------- State ----------
   // dots-h and dots-v join neighbouring dots into horizontal or vertical lines
@@ -787,62 +784,137 @@
   }
 
   // ---------- Printing ----------
-  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const PRINT_MS = 150;
-  const MAX_FALLING = 3;
-  let printing = [];
+  // The sheet in photo units, the same as --u in the styles
+  const SHEET = { w: 425, lead: 75, tail: 16, side: 24, scale: 3 };
+  // How much the sheet bends: wider at the bottom, the middle hangs lower than the edges,
+  // a slight drift to the side, rows packed tighter where the paper turns to the viewer
+  const BEND = { flare: 0.07, bow: 11, drift: 4, pack: 0.04 };
+  let lastPrint = null;
 
-  // The current sheet tears off from wherever it is now and falls out of the panel
-  function dropSheet() {
-    if (sheetEl.hidden) return;
-    const from = getComputedStyle(sheetEl).transform;
-    printing.forEach((a) => a.cancel());
-    printing = [];
-    if (!reducedMotion.matches) {
-      const old = sheetEl.cloneNode(true);
-      old.removeAttribute('id');
-      old.querySelector('#previewQR').removeAttribute('id');
-      old.classList.add('falling');
-      old.setAttribute('aria-hidden', 'true');
-      outletEl.insertBefore(old, sheetEl.nextSibling);
-      const start = from === 'none' ? 'translateY(0)' : from;
-      const tilt = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 7);
-      const fall = outletEl.offsetHeight + sheetEl.offsetHeight * 0.2;
-      old.animate(
-        [
-          { transform: `translateY(0) ${start} rotate(0deg)`, easing: 'ease-out' },
-          { transform: `translateY(6px) ${start} rotate(${tilt * 0.15}deg)`, offset: 0.15, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' },
-          { transform: `translateY(${fall}px) ${start} rotate(${tilt}deg)` },
-        ],
-        { duration: 750, fill: 'forwards' }
-      ).finished.then(() => old.remove(), () => old.remove());
-      const falling = outletEl.querySelectorAll('.falling');
-      for (let i = MAX_FALLING; i < falling.length; i++) falling[i].remove();
-    }
-    sheetEl.hidden = true;
-    castEls.forEach((el) => { el.hidden = true; });
+  const grain = new Image(); // fibres and soft creases
+  grain.onload = () => { if (lastPrint) drawSheet(lastPrint); };
+  grain.src = 'other/paper.webp';
+
+  function newCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(w);
+    c.height = Math.round(h);
+    return c;
   }
 
-  function printSheet(svg, transparent, animate) {
-    if (animate) dropSheet();
-    paperEl.style.setProperty('--paper', cfg.bgColor);
-    paperEl.classList.toggle('is-transparent', transparent);
+  // Canvas text doesn't wait for the web font, so redraw the digits once it is ready
+  document.fonts.load('500 48px Inter', '0123456789').then(() => {
+    if (lastQR && lastQR.kind === 'bar') generateQR(false);
+  }, () => {});
+
+  // Flat sheet: blank lead, code, torn bottom edge, paper texture
+  function flatSheet({ code, transparent, bg }) {
+    const { w, lead, tail, scale } = SHEET;
+    const codeH = (w * code.height) / code.width;
+    const h = lead + codeH + tail;
+    const c = newCanvas(w * scale, h * scale);
+    const ctx = c.getContext('2d');
+    ctx.scale(scale, scale);
+
+    let seed = 11; // fixed, so the tear is the same on every sheet
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(w, 0);
+    for (let x = w, i = 0; x > 0; x -= 2.4 + rnd() * 0.8, i++) {
+      ctx.lineTo(x, h - (i % 2 ? rnd() * 2.4 : 5 + rnd() * 1.6));
+    }
+    ctx.lineTo(0, h - 5);
+    ctx.closePath();
+    ctx.clip();
+
+    ctx.fillStyle = transparent ? '#fff' : bg;
+    ctx.fillRect(0, 0, w, h);
+    if (transparent) {
+      const cell = 10;
+      ctx.fillStyle = '#ddd';
+      for (let y = 0; y * cell < h; y++) {
+        for (let x = y % 2; x * cell < w; x += 2) ctx.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(code, 0, lead, w, codeH);
+
+    ctx.globalCompositeOperation = 'multiply';
+    if (grain.complete && grain.naturalWidth) {
+      ctx.drawImage(grain, 0, 0, w, (w * grain.naturalHeight) / grain.naturalWidth);
+    }
+    // Light comes from the front: the sides of the bent sheet turn away from it
+    const sides = ctx.createLinearGradient(0, 0, w, 0);
+    sides.addColorStop(0, 'rgba(60, 56, 52, 0.2)');
+    sides.addColorStop(0.16, 'rgba(60, 56, 52, 0.05)');
+    sides.addColorStop(0.42, 'rgba(60, 56, 52, 0)');
+    sides.addColorStop(0.78, 'rgba(60, 56, 52, 0.07)');
+    sides.addColorStop(1, 'rgba(60, 56, 52, 0.26)');
+    ctx.fillStyle = sides;
+    ctx.fillRect(0, 0, w, h);
+    // Soft shade where the sheet starts to turn towards the viewer
+    const turn = ctx.createLinearGradient(0, 0, 0, h);
+    turn.addColorStop(0.2, 'rgba(60, 56, 52, 0)');
+    turn.addColorStop(0.62, 'rgba(60, 56, 52, 0.1)');
+    turn.addColorStop(1, 'rgba(60, 56, 52, 0)');
+    ctx.fillStyle = turn;
+    ctx.fillRect(0, 0, w, h);
+    return c;
+  }
+
+  // Bend in two passes: rows get wider and shift, then columns stretch into an arc
+  function drawSheet(print) {
+    const { w, side, scale } = SHEET;
+    const flat = flatSheet(print);
+    const H = flat.height;
+    const W = Math.round((w + side * 2) * scale);
+
+    const rows = newCanvas(W, H);
+    const rctx = rows.getContext('2d');
+    for (let y = 0; y < H; y++) {
+      const v = y / H;
+      const src = (v + BEND.pack * (v * v * v - v)) * H;
+      const rowW = flat.width * (1 + BEND.flare * v * v);
+      rctx.drawImage(flat, 0, Math.min(src, H - 1), flat.width, 1, (W - rowW) / 2 + BEND.drift * scale * v * v, y, rowW, 1);
+    }
+
+    previewQREl.width = W;
+    previewQREl.height = H + Math.ceil(BEND.bow * scale);
+    const ctx = previewQREl.getContext('2d');
+    const step = 2;
+    for (let x = 0; x < W; x += step) {
+      const k = (x + step / 2) / W * 2 - 1;
+      ctx.drawImage(rows, x, 0, step, H, x, 0, step, H + BEND.bow * scale * (1 - k * k));
+    }
+    outletEl.style.setProperty('--ratio', print.code.height / print.code.width);
+  }
+
+  // The sheet goes back into the machine and waits there for the next code
+  function retractSheet() {
+    outletEl.classList.add('raised');
+  }
+
+  function releaseSheet(animate) {
+    if (!outletEl.classList.contains('raised')) return;
+    outletEl.classList.toggle('instant', !animate);
+    outletEl.getBoundingClientRect(); // apply the new size before the sheet moves
+    outletEl.classList.remove('raised');
+    if (!animate) {
+      outletEl.getBoundingClientRect();
+      outletEl.classList.remove('instant');
+    }
+  }
+
+  function printSheet(code, transparent, animate) {
+    const first = !lastPrint;
+    lastPrint = { code, transparent, bg: cfg.bgColor };
     previewQREl.classList.remove('stale');
-    previewQREl.replaceChildren(svg);
-    sheetEl.hidden = false;
-    const box = svg.viewBox.baseVal;
-    outletEl.style.setProperty('--ratio', box.height / box.width);
-    castEls.forEach((el) => { el.hidden = false; });
-    if (!animate || reducedMotion.matches) return;
-    printing = [
-      ...[sheetEl, ...castEls].map((el) => el.animate(
-        [{ transform: 'translateY(-100%)' }, { transform: 'translateY(0)' }],
-        { duration: PRINT_MS, easing: 'ease-out' }
-      )),
-      machineEl.querySelector('.lamp').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out' }),
-    ];
-    // Cancelled when a newer sheet replaces this one
-    printing.forEach((a) => a.finished.catch(() => {}));
+    drawSheet(lastPrint);
+    releaseSheet(animate || !first);
+    if (animate) {
+      machineEl.querySelector('.lamp').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out' });
+    }
   }
 
   // ---------- Generation ----------
@@ -867,7 +939,8 @@
       clearError();
       setActionsEnabled(false);
       clearTimeout(generateTimeout);
-      dropSheet();
+      retractSheet();
+      lastPrint = null;
       main.querySelectorAll('.row').forEach((section) => {
         if (!section.contains(dataEl)) {
           section.classList.add('disabled-content');
@@ -885,6 +958,7 @@
       return;
     }
 
+    if (animate) retractSheet();
     clearTimeout(generateTimeout);
     generateTimeout = setTimeout(async () => {
       revoke();
@@ -898,6 +972,7 @@
         lastQR = null;
         showError(err && err.barcode ? err.message : 'Text is too long for a QR code. Shorten it and try again.');
         previewQREl.classList.add('stale');
+        if (lastPrint) releaseSheet(true);
         return;
       }
       clearError();
@@ -905,7 +980,7 @@
 
       const transparent = cfg.transparent && cfg.ftype !== 'jpg';
       const svg = renderSVG(qr, { transparent });
-      printSheet(svg.cloneNode(true), transparent, animate);
+      printSheet(renderCanvas(qr, 1400, { transparent }), transparent, animate);
 
       if (cfg.ftype === 'svg') {
         const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });

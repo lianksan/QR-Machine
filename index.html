@@ -231,13 +231,11 @@
         <div class="white white-left" aria-hidden="true"><div class="pupil"></div></div>
         <div class="white white-right" aria-hidden="true"><div class="pupil"></div></div>
         <!-- Starts at the top of the slot: everything above it is hidden, as if inside the machine -->
-        <div class="outlet" id="outlet">
-          <div class="cast-zone cast-body" aria-hidden="true"><div class="cast" hidden></div></div>
-          <div class="cast-zone cast-wall" aria-hidden="true"><div class="cast" hidden></div></div>
-          <div class="sheet" id="sheet" hidden>
-            <div class="paper">
-              <div id="previewQR"></div>
-            </div>
+        <div class="outlet raised" id="outlet">
+          <div class="cast-zone cast-body" aria-hidden="true"><div class="cast"></div></div>
+          <div class="cast-zone cast-wall" aria-hidden="true"><div class="cast"></div></div>
+          <div class="sheet" id="sheet">
+            <canvas id="previewQR" role="img" aria-label="Code preview"></canvas>
           </div>
           <div class="slot-shade" aria-hidden="true"></div>
         </div>

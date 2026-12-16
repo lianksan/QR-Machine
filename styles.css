@@ -776,15 +776,42 @@ main[data-mode="bar"] #bformatRow {
   pointer-events: none;
 }
 
+/* The sheet is drawn and bent on a canvas (script.js). The canvas is 24 units wider on each
+   side than the slot end of the paper, because the paper gets wider towards the viewer. */
 .sheet {
   position: absolute;
   top: 0;
-  left: calc(577 * var(--u));
-  width: calc(425 * var(--u));
+  left: calc(553 * var(--u));
+  width: calc(473 * var(--u));
 }
 
-.sheet.falling {
-  filter: drop-shadow(0 calc(10 * var(--u)) calc(12 * var(--u)) rgba(0, 0, 0, 0.35));
+.sheet canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* The sheet goes back into the slot and comes out with the next code */
+.sheet,
+.cast {
+  transition: transform 0.15s ease-out;
+}
+
+.outlet.raised .sheet,
+.outlet.raised .cast {
+  transform: translateY(calc(-100% - 20 * var(--u)));
+}
+
+.outlet.instant .sheet,
+.outlet.instant .cast {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sheet,
+  .cast {
+    transition: none;
+  }
 }
 
 /* Shadow of the sheet. The body is right behind the paper, the wall is further away,
@@ -808,73 +835,47 @@ main[data-mode="bar"] #bformatRow {
 
 .cast {
   position: absolute;
-  left: calc(577 * var(--u));
-  width: calc(425 * var(--u));
-  height: calc((91 + 425 * var(--ratio, 1)) * var(--u));
+  left: calc(553 * var(--u));
+  width: calc(473 * var(--u));
+  height: calc((99 + 425 * var(--ratio, 1)) * var(--u));
 }
 
+/* Same outline as the bent sheet */
 .cast::before {
   content: "";
   position: absolute;
   inset: 0;
   background: #000;
+  clip-path: polygon(5.1% 0, 94.9% 0, 95.8% 50%, 98.4% 100%, 1.6% 100%, 4.2% 50%);
 }
 
 .cast-body .cast {
   top: 0;
+  opacity: 0.55;
+  filter: blur(calc(4 * var(--u)));
 }
 
 .cast-body .cast::before {
-  opacity: 0.55;
-  filter: blur(calc(4 * var(--u)));
   transform: translate(calc(2 * var(--u)), calc(3 * var(--u)));
 }
 
+/* The lower part of the sheet bends away from the wall, so this shadow is soft and far */
 .cast-wall .cast {
   top: calc(-101 * var(--u));
+  opacity: 0.38;
+  filter: blur(calc(14 * var(--u)));
 }
 
 .cast-wall .cast::before {
-  opacity: 0.38;
-  filter: blur(calc(13 * var(--u)));
-  transform: translate(calc(5 * var(--u)), calc(16 * var(--u)));
-}
-
-/* Blank lead covers the slot and the lip, so the code starts below them. Torn bottom edge. */
-.paper {
-  --tear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 425 12' preserveAspectRatio='none'%3E%3Cpath d='M0 0L0.0 6.3L2.8 11.8L5.4 6.3L8.2 11.0L10.9 5.8L13.6 11.1L16.3 6.8L18.6 10.3L21.8 5.7L24.9 11.3L27.2 5.6L30.5 11.9L32.7 6.6L35.5 10.0L38.1 5.5L40.9 9.7L43.6 5.8L46.0 9.7L49.0 6.3L51.7 11.6L54.5 6.4L57.4 10.8L59.9 6.6L62.6 10.3L65.4 7.2L68.6 11.6L70.8 6.7L73.4 10.2L76.3 6.0L78.5 11.4L81.7 6.2L84.8 10.5L87.2 7.1L90.3 9.6L92.6 5.9L95.8 10.7L98.1 7.2L100.7 9.8L103.5 6.6L106.6 10.2L109.0 5.6L111.5 11.9L114.4 6.8L116.7 10.2L119.9 5.7L122.1 11.5L125.3 5.8L128.1 10.7L130.8 5.8L133.7 9.9L136.2 6.6L138.5 10.6L141.7 5.9L144.1 11.9L147.1 6.9L149.6 11.7L152.6 5.9L155.2 11.7L158.0 6.6L160.3 12.0L163.5 5.9L165.9 11.5L168.9 6.1L171.4 9.8L174.4 5.7L177.2 10.2L179.8 6.5L182.4 10.7L185.3 7.1L188.0 11.0L190.7 7.0L193.1 10.0L196.2 7.0L199.2 10.2L201.6 5.8L204.6 11.9L207.1 5.8L210.3 11.7L212.5 6.5L215.1 9.8L217.9 5.6L221.2 10.2L223.4 6.7L225.9 11.6L228.8 6.5L231.3 10.0L234.3 6.7L236.5 10.1L239.7 6.5L242.9 11.1L245.2 6.0L248.4 10.1L250.6 5.5L253.1 10.7L256.1 5.6L258.5 10.5L261.5 6.5L263.9 10.5L267.0 7.0L270.2 11.2L272.4 6.7L275.3 9.9L277.9 5.6L280.1 11.8L283.3 6.7L286.6 9.7L288.8 6.6L291.5 11.4L294.2 6.0L297.5 9.8L299.7 6.4L302.7 11.8L305.1 6.8L308.1 11.5L310.6 7.1L313.1 11.2L316.0 7.0L319.2 10.6L321.5 6.8L324.6 11.0L326.9 6.6L329.5 11.0L332.4 6.5L334.6 11.1L337.8 7.2L341.0 11.3L343.3 6.2L346.2 11.0L348.7 6.2L351.8 9.8L354.2 6.8L356.4 11.0L359.6 6.3L362.0 11.3L365.1 6.3L367.9 11.8L370.5 5.9L372.7 10.3L376.0 6.7L378.4 10.0L381.4 7.0L384.3 10.7L386.9 7.0L389.4 11.2L392.3 5.8L395.0 11.5L397.8 7.1L400.9 10.5L403.2 6.5L405.7 9.9L408.7 6.3L411.7 11.6L414.1 6.7L417.3 10.3L419.6 5.8L422.2 10.3L425 6L425 0z'/%3E%3C/svg%3E");
-  position: relative;
-  padding: calc(75 * var(--u)) 0 calc(16 * var(--u));
-  background: var(--paper, #fff);
-  -webkit-mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 11 * var(--u)) no-repeat,
-    var(--tear) bottom / 100% calc(12 * var(--u)) no-repeat;
-  mask:
-    linear-gradient(#000 0 0) top / 100% calc(100% - 11 * var(--u)) no-repeat,
-    var(--tear) bottom / 100% calc(12 * var(--u)) no-repeat;
-}
-
-.paper.is-transparent {
-  background: repeating-conic-gradient(#fff 0 25%, #ddd 0 50%) 0 0 / 16px 16px;
-}
-
-/* Grain, fibres and soft creases over the paper and the print. Faint, so the code still scans. */
-.paper::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  background: url("other/paper.webp") top / 100% auto;
-  mix-blend-mode: multiply;
+  transform: translate(calc(7 * var(--u)), calc(22 * var(--u)));
 }
 
 /* The bend over the metal lip: lit where it faces up, darker where it turns down.
    Fades out above the code. */
-.paper::after {
+.sheet::after {
   content: "";
   position: absolute;
-  inset: 0 0 auto;
-  z-index: 2;
+  inset: 0 calc(24 * var(--u)) auto;
   height: calc(75 * var(--u));
   background: linear-gradient(
     rgba(20, 20, 24, 0.5) 0,
@@ -904,12 +905,6 @@ main[data-mode="bar"] #bformatRow {
     rgba(0, 0, 0, 0.09) 86%,
     rgba(0, 0, 0, 0) 100%
   );
-}
-
-.paper svg {
-  display: block;
-  width: 100%;
-  height: auto;
 }
 
 #previewQR.stale {
