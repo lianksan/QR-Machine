@@ -6,11 +6,7 @@
   const dlSplit = $('#dlSplit');
   const dlLabel = $('#dlLabel');
   const dlSub = $('#dlSub');
-  const dlMenu = $('#dlMenu');
-  const dlMenuBtn = $('#dlMenuBtn');
   const copyBtn = $('#copyBtn');
-  const linkBtn = $('#linkBtn');
-  const pasteBtn = $('#pasteBtn');
   const colorEl = $('#color');
   const colorHexEl = $('#colorHex');
   const bgColorEl = $('#bgColor');
@@ -25,21 +21,21 @@
   const modeBtns = [$('#modeQr'), $('#modeBar')];
   const bformatChips = $('#bformatChips');
   const textToggle = $('#textToggle');
-  const transparentToggle = $('#transparentToggle');
-  const transparentHint = $('#transparentHint');
+  const bgCard = bgColorEl.closest('.color-card');
   const logoInput = $('#logoInput');
   const logoBtn = $('#logoBtn');
   const logoRemove = $('#logoRemove');
+  const logoCard = $('#logoCard');
+  const logoName = $('#logoName');
   const logoPreview = $('#logoPreview');
   const errorEl = $('#qrError');
   const statusEl = $('#status');
-  const recentSection = $('#recentSection');
-  const recentList = $('#recentList');
-  const recentClear = $('#recentClear');
   const previewQREl = $('#previewQR');
-  const tongueEl = $('#tongue');
-  const tongueTop = $('#tongue-top');
-  const tonguePath = $('#tongue svg path');
+  const machineEl = $('#machine');
+  const outletEl = $('#outlet');
+  const sheetEl = $('#sheet');
+  const paperEl = sheetEl.querySelector('.paper');
+  const castEls = Array.from(outletEl.querySelectorAll('.cast'));
 
   // ---------- State ----------
   // dots-h and dots-v join neighbouring dots into horizontal or vertical lines
@@ -54,7 +50,7 @@
     upca: { lib: 'UPC', error: 'UPC-A needs 11 digits, or 12 with a correct check digit.' },
   };
   // Margin choices differ per mode: QR counts modules, a barcode needs a wider quiet zone
-  const MARGINS = [0, 2, 4, 8];
+  const MARGINS = [0, 1, 2, 3];
   const BMARGINS = [0, 5, 10, 20];
 
   const DEFAULTS = {
@@ -68,7 +64,7 @@
     qrColor: '#000000',
     bgColor: '#FFFFFF',
     resolution: 1024,
-    margin: 4,
+    margin: 2,
     transparent: false,
   };
   const cfg = { ...DEFAULTS };
@@ -81,7 +77,6 @@
   let lastUrl = null;
   let lastFmt = null;
   let generateTimeout = null;
-  let recentTimeout = null;
   let statusTimeout = null;
 
   // ---------- Helpers ----------
@@ -168,13 +163,21 @@
     if (syncText) colorHexEl.value = hex;
   }
 
+  // Transparent background = empty field in the background color control
+  function renderBgText() {
+    bgColorHexEl.value = cfg.transparent ? '' : cfg.bgColor;
+  }
+
+  function setTransparent(on, syncText = true) {
+    cfg.transparent = on;
+    bgCard.classList.toggle('is-transparent', on);
+    if (syncText) renderBgText();
+  }
+
   function setBgColor(hex, syncText = true) {
     cfg.bgColor = hex;
     bgColorEl.value = hex;
-    if (syncText) bgColorHexEl.value = hex;
-    tongueTop.style.backgroundColor = hex;
-    previewQREl.style.backgroundColor = hex;
-    tonguePath.setAttribute('fill', hex);
+    if (syncText && !cfg.transparent) bgColorHexEl.value = hex;
   }
 
   colorEl.addEventListener('input', (e) => {
@@ -194,70 +197,68 @@
     else e.target.value = cfg.qrColor;
   });
 
+  // Picking a color or typing a hex turns transparency off; emptying the field turns it on
   bgColorEl.addEventListener('input', (e) => {
+    setTransparent(false, false);
     setBgColor(e.target.value.toUpperCase());
     generateQR();
   });
   bgColorHexEl.addEventListener('input', (e) => {
-    const val = normalizeHex(e.target.value);
+    const raw = e.target.value.trim();
+    if (raw === '') {
+      setTransparent(true, false);
+      generateQR();
+      return;
+    }
+    const val = normalizeHex(raw);
     if (isValidHex(val)) {
+      setTransparent(false, false);
       setBgColor(val.toUpperCase(), false);
       generateQR();
     }
   });
   bgColorHexEl.addEventListener('blur', (e) => {
-    const val = normalizeHex(e.target.value);
-    if (isValidHex(val)) setBgColor(val.toUpperCase());
-    else e.target.value = cfg.bgColor;
-  });
-
-  // ---------- Paste ----------
-  pasteBtn.addEventListener('click', async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      dataEl.value = text;
-      generateQR();
-    } catch (err) {
-      console.error('Failed to read clipboard:', err);
-    }
+    const raw = e.target.value.trim();
+    const val = normalizeHex(raw);
+    if (raw === '') setTransparent(true);
+    else if (isValidHex(val)) {
+      setTransparent(false, false);
+      setBgColor(val.toUpperCase());
+    } else renderBgText();
   });
 
   // ---------- Option controls ----------
   function updateDownloadLabel() {
-    dlLabel.textContent = `Download as ${cfg.ftype.toUpperCase()}`;
-    dlSub.textContent = cfg.ftype === 'svg' ? '' : `${cfg.resolution} px${cfg.mode === 'bar' ? ' wide' : ''}`;
+    dlLabel.textContent = 'Download';
+    dlSub.textContent = '';
   }
 
   function applyFormat(ftype, resolution) {
     cfg.ftype = ftype;
     selectChip(typeChips, typeChips.querySelector(`button[data-type="${ftype}"]`));
-    const dimensionLabel = $('#sizeTitle');
     if (ftype === 'svg') {
       resolutionChips.classList.add('disabled');
-      dimensionLabel.classList.add('disabled');
-      clearChips(resolutionChips);
+      selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${cfg.resolution}"]`));
     } else {
       resolutionChips.classList.remove('disabled');
-      dimensionLabel.classList.remove('disabled');
       cfg.resolution = resolution;
       selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${resolution}"]`));
     }
     // JPG cannot be transparent
-    transparentToggle.disabled = ftype === 'jpg';
+    bgColorHexEl.title = ftype === 'jpg' ? 'Transparent background is not available for JPG' : 'Leave empty for a transparent background (SVG and PNG)';
     updateDownloadLabel();
-    transparentHint.textContent = ftype === 'jpg' ? '(not available for JPG)' : '(SVG and PNG)';
   }
 
   // Push the whole config into the controls
   function syncUI() {
     applyMode(cfg.mode);
     selectChip(bformatChips, bformatChips.querySelector(`button[data-bformat="${cfg.bformat}"]`));
-    textToggle.checked = cfg.btext;
+    selectChip(textToggle, textToggle.querySelector(`button[data-btext="${cfg.btext ? 1 : 0}"]`));
     selectChip(styleTabs, styleTabs.querySelector(`button[data-pattern="${cfg.pattern}"]`));
     selectChip(markerChips, markerChips.querySelector(`button[data-marker="${cfg.markers}"]`));
     setQrColor(cfg.qrColor);
     setBgColor(cfg.bgColor);
-    transparentToggle.checked = cfg.transparent;
+    setTransparent(cfg.transparent);
     applyFormat(cfg.ftype, cfg.resolution);
   }
 
@@ -274,7 +275,7 @@
     if (!btn) return;
     selectChip(markerChips, btn);
     cfg.markers = btn.dataset.marker;
-    generateQR(false);
+    generateQR();
   });
 
   // Margin chips are built per mode
@@ -303,7 +304,7 @@
     const v = parseInt(btn.dataset.margin, 10);
     if (cfg.mode === 'bar') cfg.bmargin = v;
     else cfg.margin = v;
-    generateQR(false);
+    generateQR();
   });
 
   bformatChips.addEventListener('click', (e) => {
@@ -314,9 +315,12 @@
     generateQR();
   });
 
-  textToggle.addEventListener('change', () => {
-    cfg.btext = textToggle.checked;
-    generateQR(false);
+  textToggle.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-btext]');
+    if (!btn) return;
+    selectChip(textToggle, btn);
+    cfg.btext = btn.dataset.btext === '1';
+    generateQR();
   });
 
   // QR code or barcode
@@ -358,11 +362,6 @@
     generateQR(false);
   });
 
-  transparentToggle.addEventListener('change', () => {
-    cfg.transparent = transparentToggle.checked;
-    generateQR(false);
-  });
-
   dataEl.addEventListener('input', () => generateQR());
 
   // ---------- Logo ----------
@@ -373,13 +372,16 @@
 
   function updateLogoUI() {
     const has = !!logo;
-    logoPreview.classList.toggle('hidden', !has);
-    logoRemove.classList.toggle('hidden', !has);
-    logoBtn.textContent = has ? 'Replace logo' : 'Upload logo';
-    if (has) logoPreview.src = logo.url;
+    logoCard.classList.toggle('hidden', !has);
+    logoBtn.classList.toggle('hidden', has);
+    if (has) {
+      logoName.textContent = logo.name;
+      logoPreview.src = logo.url;
+    }
   }
 
   logoBtn.addEventListener('click', () => logoInput.click());
+  logoName.addEventListener('click', () => logoInput.click());
 
   logoInput.addEventListener('change', () => {
     const file = logoInput.files && logoInput.files[0];
@@ -398,9 +400,9 @@
     reader.onload = () => {
       const img = new Image();
       img.onload = () => {
-        logo = { img, url: reader.result };
+        logo = { img, url: reader.result, name: file.name };
         updateLogoUI();
-        generateQR(false);
+        generateQR();
       };
       img.onerror = () => flash('Could not read this image');
       img.src = reader.result;
@@ -413,7 +415,7 @@
     logo = null;
     logoInput.value = '';
     updateLogoUI();
-    generateQR(false);
+    generateQR();
   });
 
   // Square area (in modules) cleared for the logo, or null when there is no logo
@@ -773,22 +775,6 @@
   const renderSVG = (m, opts) => (m.kind === 'bar' ? renderBarSVG(m, opts) : renderQrSVG(m, opts));
   const renderCanvas = (m, size, opts) => (m.kind === 'bar' ? renderBarCanvas(m, size, opts) : renderQrCanvas(m, size, opts));
 
-  // Empty state: a blank square in the background color
-  function drawPlaceholder() {
-    const xmlns = 'http://www.w3.org/2000/svg';
-    const size = 256;
-    const svg = document.createElementNS(xmlns, 'svg');
-    svg.setAttribute('viewBox', `0 0 ${size} ${size}`);
-    svg.setAttribute('width', size);
-    svg.setAttribute('height', size);
-    const bg = document.createElementNS(xmlns, 'rect');
-    bg.setAttribute('fill', cfg.bgColor);
-    bg.setAttribute('width', size);
-    bg.setAttribute('height', size);
-    svg.appendChild(bg);
-    return svg;
-  }
-
   async function toBlobUrl(canvas, mime) {
     return new Promise((resolve) => {
       if (canvas.toBlob) {
@@ -798,6 +784,65 @@
         fetch(dataUrl).then((r) => r.blob()).then((b) => resolve(URL.createObjectURL(b)));
       }
     });
+  }
+
+  // ---------- Printing ----------
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const PRINT_MS = 150;
+  const MAX_FALLING = 3;
+  let printing = [];
+
+  // The current sheet tears off from wherever it is now and falls out of the panel
+  function dropSheet() {
+    if (sheetEl.hidden) return;
+    const from = getComputedStyle(sheetEl).transform;
+    printing.forEach((a) => a.cancel());
+    printing = [];
+    if (!reducedMotion.matches) {
+      const old = sheetEl.cloneNode(true);
+      old.removeAttribute('id');
+      old.querySelector('#previewQR').removeAttribute('id');
+      old.classList.add('falling');
+      old.setAttribute('aria-hidden', 'true');
+      outletEl.insertBefore(old, sheetEl.nextSibling);
+      const start = from === 'none' ? 'translateY(0)' : from;
+      const tilt = (Math.random() < 0.5 ? -1 : 1) * (5 + Math.random() * 7);
+      const fall = outletEl.offsetHeight + sheetEl.offsetHeight * 0.2;
+      old.animate(
+        [
+          { transform: `translateY(0) ${start} rotate(0deg)`, easing: 'ease-out' },
+          { transform: `translateY(6px) ${start} rotate(${tilt * 0.15}deg)`, offset: 0.15, easing: 'cubic-bezier(0.5, 0, 0.9, 0.6)' },
+          { transform: `translateY(${fall}px) ${start} rotate(${tilt}deg)` },
+        ],
+        { duration: 750, fill: 'forwards' }
+      ).finished.then(() => old.remove(), () => old.remove());
+      const falling = outletEl.querySelectorAll('.falling');
+      for (let i = MAX_FALLING; i < falling.length; i++) falling[i].remove();
+    }
+    sheetEl.hidden = true;
+    castEls.forEach((el) => { el.hidden = true; });
+  }
+
+  function printSheet(svg, transparent, animate) {
+    if (animate) dropSheet();
+    paperEl.style.setProperty('--paper', cfg.bgColor);
+    paperEl.classList.toggle('is-transparent', transparent);
+    previewQREl.classList.remove('stale');
+    previewQREl.replaceChildren(svg);
+    sheetEl.hidden = false;
+    const box = svg.viewBox.baseVal;
+    outletEl.style.setProperty('--ratio', box.height / box.width);
+    castEls.forEach((el) => { el.hidden = false; });
+    if (!animate || reducedMotion.matches) return;
+    printing = [
+      ...[sheetEl, ...castEls].map((el) => el.animate(
+        [{ transform: 'translateY(-100%)' }, { transform: 'translateY(0)' }],
+        { duration: PRINT_MS, easing: 'ease-out' }
+      )),
+      machineEl.querySelector('.lamp').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out' }),
+    ];
+    // Cancelled when a newer sheet replaces this one
+    printing.forEach((a) => a.finished.catch(() => {}));
   }
 
   // ---------- Generation ----------
@@ -811,44 +856,34 @@
   function setActionsEnabled(enabled) {
     dlBtn.disabled = !enabled;
     copyBtn.disabled = !enabled;
-    linkBtn.disabled = !enabled;
   }
 
   function generateQR(animate = true) {
     const text = (dataEl.value || '').trim();
     const main = mainEl;
-    const actions = document.querySelector('.actions');
 
     if (!text) {
       lastQR = null;
       clearError();
       setActionsEnabled(false);
-      previewQREl.classList.remove('stale');
-      previewQREl.innerHTML = '';
-      previewQREl.appendChild(drawPlaceholder());
-      if (animate) tongueEl.classList.add('raised');
+      clearTimeout(generateTimeout);
+      dropSheet();
       main.querySelectorAll('.row').forEach((section) => {
-        if (!section.contains(dataEl) && section.id !== 'recentSection') {
+        if (!section.contains(dataEl)) {
           section.classList.add('disabled-content');
         }
       });
       dlSplit.classList.add('disabled-content');
-      dlMenu.classList.add('hidden');
-      dlMenuBtn.setAttribute('aria-expanded', 'false');
-      actions.classList.add('disabled-content');
       return;
     }
 
     main.querySelectorAll('.row').forEach((section) => section.classList.remove('disabled-content'));
     dlSplit.classList.remove('disabled-content');
-    actions.classList.remove('disabled-content');
 
     if (cfg.mode === 'qr' && typeof window.qrcode !== 'function') {
       showError('The QR library failed to load. Reload the page.');
       return;
     }
-
-    if (animate) tongueEl.classList.add('raised');
 
     clearTimeout(generateTimeout);
     generateTimeout = setTimeout(async () => {
@@ -863,18 +898,14 @@
         lastQR = null;
         showError(err && err.barcode ? err.message : 'Text is too long for a QR code. Shorten it and try again.');
         previewQREl.classList.add('stale');
-        tongueEl.classList.remove('raised');
         return;
       }
       clearError();
-      previewQREl.classList.remove('stale');
       lastQR = qr;
 
       const transparent = cfg.transparent && cfg.ftype !== 'jpg';
-      previewQREl.style.backgroundColor = transparent ? 'transparent' : cfg.bgColor;
       const svg = renderSVG(qr, { transparent });
-      previewQREl.innerHTML = '';
-      previewQREl.appendChild(svg.cloneNode(true));
+      printSheet(svg.cloneNode(true), transparent, animate);
 
       if (cfg.ftype === 'svg') {
         const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
@@ -887,9 +918,7 @@
         lastFmt = cfg.ftype;
       }
 
-      tongueEl.classList.remove('raised');
       setActionsEnabled(true);
-      scheduleRecent(text);
     }, 300);
   }
 
@@ -904,23 +933,6 @@
     const prefix = cfg.mode === 'bar' ? 'barcode' : 'qr';
     return t ? `${prefix}-${t}` : `${prefix}-code`;
   }
-
-  // Format and size menu
-  function setMenu(open) {
-    dlMenu.classList.toggle('hidden', !open);
-    dlMenuBtn.setAttribute('aria-expanded', String(open));
-  }
-
-  dlMenuBtn.addEventListener('click', () => setMenu(dlMenu.classList.contains('hidden')));
-  document.addEventListener('click', (e) => {
-    if (!dlSplit.contains(e.target)) setMenu(false);
-  });
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !dlMenu.classList.contains('hidden')) {
-      setMenu(false);
-      dlMenuBtn.focus();
-    }
-  });
 
   dlBtn.addEventListener('click', () => {
     if (!lastUrl) return;
@@ -986,20 +998,8 @@
     return { text: raw.text || '', settings: sanitize(raw) };
   }
 
-  linkBtn.addEventListener('click', async () => {
-    const url = `${location.href.split('#')[0]}#${stateToHash()}`;
-    try {
-      await navigator.clipboard.writeText(url);
-      flash('Link copied. Anyone with it can read the text.');
-    } catch (err) {
-      flash('Could not copy the link');
-    }
-  });
-
   // ---------- Persistence ----------
   const LS_SETTINGS = 'qrm.settings';
-  const LS_RECENT = 'qrm.recent';
-  const RECENT_MAX = 10;
 
   function lsGet(key, fallback) {
     try {
@@ -1020,68 +1020,8 @@
     lsSet(LS_SETTINGS, snapshot());
   }
 
-  // Recent codes
-  function loadRecent() {
-    const list = lsGet(LS_RECENT, []);
-    if (!Array.isArray(list)) return [];
-    return list
-      .filter((e) => e && typeof e.text === 'string' && e.text)
-      .map((e) => ({ text: e.text, settings: sanitize(e.settings) }))
-      .slice(0, RECENT_MAX);
-  }
-
-  function renderRecent() {
-    const list = loadRecent();
-    recentSection.classList.toggle('hidden', list.length === 0);
-    recentList.textContent = '';
-    list.forEach((entry, i) => {
-      const li = document.createElement('li');
-      const open = document.createElement('button');
-      open.type = 'button';
-      open.className = 'recent-open';
-      open.textContent = entry.text;
-      open.title = entry.text;
-      open.addEventListener('click', () => restoreRecent(entry));
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'recent-del';
-      del.setAttribute('aria-label', 'Remove from recent');
-      del.textContent = '×';
-      del.addEventListener('click', () => {
-        const all = loadRecent();
-        all.splice(i, 1);
-        lsSet(LS_RECENT, all);
-        renderRecent();
-      });
-      li.append(open, del);
-      recentList.appendChild(li);
-    });
-  }
-
-  function scheduleRecent(text) {
-    clearTimeout(recentTimeout);
-    recentTimeout = setTimeout(() => {
-      const all = loadRecent().filter((e) => e.text !== text);
-      all.unshift({ text, settings: snapshot() });
-      lsSet(LS_RECENT, all.slice(0, RECENT_MAX));
-      renderRecent();
-    }, 1500);
-  }
-
-  function restoreRecent(entry) {
-    Object.assign(cfg, entry.settings);
-    dataEl.value = entry.text;
-    syncUI();
-    generateQR(false);
-  }
-
-  recentClear.addEventListener('click', () => {
-    lsSet(LS_RECENT, []);
-    renderRecent();
-  });
-
   // Save settings whenever a control changes
-  [styleTabs, markerChips, marginChips, bformatChips, textToggle, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl, transparentToggle].forEach((el) => {
+  [styleTabs, markerChips, marginChips, bformatChips, textToggle, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl].forEach((el) => {
     el.addEventListener('click', () => setTimeout(saveSettings, 0));
     el.addEventListener('input', () => setTimeout(saveSettings, 0));
     el.addEventListener('change', () => setTimeout(saveSettings, 0));
@@ -1096,7 +1036,6 @@
   }
   syncUI();
   updateLogoUI();
-  renderRecent();
   generateQR(!fromHash);
 
   // ---------- Eyes: pupils follow the pointer ----------
@@ -1205,30 +1144,9 @@
     }
   });
 
-  // ---------- Theme ----------
-  const themeBtn = $('#themeToggle');
-
-  function applyTheme(theme, persist, instantPupils) {
-    const light = theme === 'light';
-    // Switch colors instantly: suspend transitions for two frames
-    const root = document.documentElement;
-    root.classList.add('theme-instant');
-    requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('theme-instant')));
-    if (light) root.dataset.theme = 'light';
-    else delete root.dataset.theme;
-    themeBtn.setAttribute('aria-pressed', String(light));
-    themeBtn.setAttribute('aria-label', light ? 'Turn the light off' : 'Turn the light on');
-    scaleTarget = light ? PUPIL_SCALE.light : PUPIL_SCALE.dark;
-    if (instantPupils) scaleNow = scaleTarget;
-    if (persist) {
-      try { localStorage.setItem('qrm.theme', theme); } catch (e) { /* storage unavailable */ }
-    }
-    measure();
-    tick(performance.now());
-  }
-
-  themeBtn.addEventListener('click', () => {
-    applyTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light', true, false);
-  });
-  applyTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark', false, true);
+  // ---------- Pupils ----------
+  scaleTarget = PUPIL_SCALE.dark;
+  scaleNow = scaleTarget;
+  measure();
+  tick(performance.now());
 })();

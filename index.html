@@ -6,8 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>QR &amp; Barcode Machine</title>
   <meta name="description" content="Free QR code and barcode generator: SVG / PNG / JPG with style options" />
-  <meta name="theme-color" content="#f2f2f2" media="(prefers-color-scheme: light)" />
-  <meta name="theme-color" content="#222222" media="(prefers-color-scheme: dark)" />
+  <meta name="theme-color" content="#222222" />
   <link rel="icon" href="other/fav.png" type="image/png" />
   <link rel="apple-touch-icon" href="other/fav.png" />
   <meta property="og:type" content="website" />
@@ -16,14 +15,9 @@
   <meta name="twitter:card" content="summary" />
   <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
-  <script>try { if (localStorage.getItem('qrm.theme') === 'light') document.documentElement.dataset.theme = 'light'; } catch (e) {}</script>
 </head>
 
 <body>
-
-  <button type="button" class="theme-toggle" id="themeToggle" aria-label="Turn the light on" aria-pressed="false" title="Light / dark theme">
-    <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="9" r="6"/><path d="M9 19h6M10 22h4"/></svg>
-  </button>
 
   <div class="app">
 
@@ -33,18 +27,18 @@
         <h1 class="title">
           <span class="mode-row">
             <button type="button" class="mode-label" id="modeQr" data-mode="qr" aria-pressed="true">
-              <svg class="mode-icon" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true"><path d="M1 11V1h10M25 1h10v10M35 25v10H25M11 35H1V25" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 8h8v8H8zM20 8h4v4h-4zM24 12h4v4h-4zM8 20h4v4H8zM16 20h4v8h-4zM24 24h4v4h-4z" fill="currentColor"/></svg>
+              <svg class="mode-icon" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3"><rect x="1.5" y="1.5" width="11" height="11"/><rect x="1.5" y="19.5" width="11" height="11"/><rect x="19.5" y="1.5" width="11" height="11"/></g><path fill="currentColor" d="M28 24h4v8h-4zM18 18h4v4h-4zM24 28h4v4h-4z"/></svg>
               <span>QR</span>
             </button>
             <button type="button" class="mode-switch" id="modeSwitch" role="switch" aria-checked="false" aria-label="Switch between QR code and barcode"><span class="knob"></span></button>
             <button type="button" class="mode-label" id="modeBar" data-mode="bar" aria-pressed="false">
-              <svg class="mode-icon" width="38" height="31" viewBox="0 0 38 31" aria-hidden="true"><path fill="currentColor" d="M0 0h4v31H0zM9 0h2v31H9zM13 0h2v31h-2zM17 0h3v31h-3zM22 0h1v31h-1zM26 0h4v31h-4zM34 0h2v31h-2z"/></svg>
+              <svg class="mode-icon" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M0 0h2v32H0zM4 0h4v32H4zM12 0h2v32h-2zM16 0h8v32h-8zM28 0h4v32h-4z"/></svg>
               <span>Bar</span>
             </button>
           </span>
-          <span class="title-line">code machine</span>
+          <span class="title-line">Code Machine</span>
         </h1>
-        <p class="subtitle">Fully free. No ads. No login needed. By <a href="https://buymeacoffee.com/lenkevich" rel="noopener">Paulik Liankevich ↗</a></p>
+        <p class="subtitle">Fully free. No ads. No login needed. By <a href="https://buymeacoffee.com/lenkevich" rel="noopener">Paulik ↗</a></p>
       </header>
 
       <div class="rows">
@@ -55,14 +49,13 @@
           <div class="row-body">
             <div class="field">
               <textarea id="data" class="input" rows="3" placeholder="Link, text or number" autocomplete="off" spellcheck="false"></textarea>
-              <button class="paste-btn" id="pasteBtn" type="button">Paste</button>
             </div>
             <p class="note error hidden" id="qrError" role="alert"></p>
           </div>
         </section>
 
         <!-- Barcode format (barcode mode) -->
-        <section class="row only-bar">
+        <section class="row only-bar" id="bformatRow">
           <h2 class="row-label" id="bformatTitle">Format</h2>
           <div class="row-body">
             <div class="tiles" id="bformatChips" role="radiogroup" aria-labelledby="bformatTitle">
@@ -116,28 +109,19 @@
 
         <!-- Corner markers -->
         <section class="row only-qr">
-          <h2 class="row-label" id="markerTitle">Corner markers</h2>
+          <h2 class="row-label" id="markerTitle">Corners form</h2>
           <div class="row-body">
             <div class="tiles" id="markerChips" role="radiogroup" aria-labelledby="markerTitle">
-              <button type="button" data-marker="square" class="tile active" role="radio" aria-checked="true" aria-label="Square corner markers">
-                <svg class="tile-icon" width="48" height="48" viewBox="0 0 49 49" aria-hidden="true">
-                  <path d="M0 0H49V49H0ZM7 7H42V42H7Z" fill="currentColor" fill-rule="evenodd"/>
-                  <path d="M14 14H35V35H14Z" fill="currentColor"/>
-                </svg>
+              <button type="button" data-marker="square" class="tile tile-corner active" role="radio" aria-checked="true" aria-label="Square corner markers">
+                <svg class="tile-icon" width="75" height="75" viewBox="0 0 75 75" aria-hidden="true"><path transform="translate(15 15)" d="M60 0L0 0L0 60" fill="none" stroke="currentColor" stroke-width="30"/></svg>
                 <span class="caption">Square</span>
               </button>
-              <button type="button" data-marker="rounded" class="tile" role="radio" aria-checked="false" aria-label="Rounded corner markers">
-                <svg class="tile-icon" width="48" height="48" viewBox="0 0 49 49" aria-hidden="true">
-                  <path d="M14 0H35A14 14 0 0 1 49 14V35A14 14 0 0 1 35 49H14A14 14 0 0 1 0 35V14A14 14 0 0 1 14 0ZM14 7H35A7 7 0 0 1 42 14V35A7 7 0 0 1 35 42H14A7 7 0 0 1 7 35V14A7 7 0 0 1 14 7Z" fill="currentColor" fill-rule="evenodd"/>
-                  <path d="M19.6 14H29.4A5.6 5.6 0 0 1 35 19.6V29.4A5.6 5.6 0 0 1 29.4 35H19.6A5.6 5.6 0 0 1 14 29.4V19.6A5.6 5.6 0 0 1 19.6 14Z" fill="currentColor"/>
-                </svg>
+              <button type="button" data-marker="rounded" class="tile tile-corner" role="radio" aria-checked="false" aria-label="Rounded corner markers">
+                <svg class="tile-icon" width="75" height="75" viewBox="0 0 75 75" aria-hidden="true"><path transform="translate(15 15)" d="M60 0L20 0C8.954 0 0 8.954 0 20L0 60" fill="none" stroke="currentColor" stroke-width="30"/></svg>
                 <span class="caption">Rounded</span>
               </button>
-              <button type="button" data-marker="circle" class="tile" role="radio" aria-checked="false" aria-label="Circle corner markers">
-                <svg class="tile-icon" width="48" height="48" viewBox="0 0 49 49" aria-hidden="true">
-                  <path d="M24.5 0H24.5A24.5 24.5 0 0 1 49 24.5V24.5A24.5 24.5 0 0 1 24.5 49H24.5A24.5 24.5 0 0 1 0 24.5V24.5A24.5 24.5 0 0 1 24.5 0ZM24.5 7H24.5A17.5 17.5 0 0 1 42 24.5V24.5A17.5 17.5 0 0 1 24.5 42H24.5A17.5 17.5 0 0 1 7 24.5V24.5A17.5 17.5 0 0 1 24.5 7Z" fill="currentColor" fill-rule="evenodd"/>
-                  <path d="M24.5 14H24.5A10.5 10.5 0 0 1 35 24.5V24.5A10.5 10.5 0 0 1 24.5 35H24.5A10.5 10.5 0 0 1 14 24.5V24.5A10.5 10.5 0 0 1 24.5 14Z" fill="currentColor"/>
-                </svg>
+              <button type="button" data-marker="circle" class="tile tile-corner" role="radio" aria-checked="false" aria-label="Circle corner markers">
+                <svg class="tile-icon" width="75" height="75" viewBox="0 0 75 75" aria-hidden="true"><path transform="translate(15 15)" d="M60 0C26.863 0 0 26.863 0 60" fill="none" stroke="currentColor" stroke-width="30"/></svg>
                 <span class="caption">Circle</span>
               </button>
             </div>
@@ -159,31 +143,28 @@
               <input id="bgColor" class="color-picker" type="color" value="#FFFFFF" aria-label="Background color" />
               <div class="color-text">
                 <label class="color-caption" for="bgColorHex">Background</label>
-                <input id="bgColorHex" class="hex-input" type="text" value="#FFFFFF" maxlength="7" placeholder="#FFFFFF" spellcheck="false" />
+                <input id="bgColorHex" class="hex-input" type="text" value="#FFFFFF" maxlength="7" placeholder="Transparent" spellcheck="false" title="Leave empty for a transparent background (SVG and PNG)" />
               </div>
             </div>
           </div>
         </section>
 
-        <!-- Transparent background -->
-        <section class="row">
-          <h2 class="row-label">Fill</h2>
+        <!-- Barcode numbers (barcode mode) -->
+        <section class="row only-bar">
+          <h2 class="row-label" id="numbersTitle">Numbers</h2>
           <div class="row-body">
-            <label class="chip toggle" for="transparentToggle">
-              <input id="transparentToggle" type="checkbox" />
-              <span>Transparent <small id="transparentHint">SVG and PNG</small></span>
-            </label>
+            <div class="seg" id="textToggle" role="radiogroup" aria-labelledby="numbersTitle">
+              <button type="button" data-btext="0" class="chip" role="radio" aria-checked="false">No</button>
+              <button type="button" data-btext="1" class="chip active" role="radio" aria-checked="true">Yes</button>
+            </div>
           </div>
         </section>
 
-        <!-- Barcode numbers (barcode mode) -->
-        <section class="row only-bar">
-          <h2 class="row-label">Numbers</h2>
+        <!-- Margin -->
+        <section class="row only-qr">
+          <h2 class="row-label" id="marginTitle">Margin</h2>
           <div class="row-body">
-            <label class="chip toggle" for="textToggle">
-              <input id="textToggle" type="checkbox" checked />
-              <span>Show text under the bars</span>
-            </label>
+            <div class="chips" id="marginChips" role="radiogroup" aria-labelledby="marginTitle"></div>
           </div>
         </section>
 
@@ -192,94 +173,73 @@
           <h2 class="row-label" id="logoTitle">Logo</h2>
           <div class="row-body logo-row">
             <input id="logoInput" type="file" accept="image/png,image/jpeg,image/svg+xml" hidden />
-            <button type="button" class="chip" id="logoBtn">Upload logo</button>
-            <img id="logoPreview" class="logo-preview hidden" alt="Logo preview" width="40" height="40" />
-            <button type="button" class="chip muted hidden" id="logoRemove">Remove</button>
-          </div>
-        </section>
-
-        <!-- Margin -->
-        <section class="row">
-          <h2 class="row-label" id="marginTitle">Margin</h2>
-          <div class="row-body">
-            <div class="chips" id="marginChips" role="radiogroup" aria-labelledby="marginTitle"></div>
+            <button type="button" class="chip" id="logoBtn">
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8H15M8 1V15" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+              Upload
+            </button>
+            <div class="logo-card hidden" id="logoCard">
+              <img class="logo-thumb" id="logoPreview" alt="" />
+              <div class="logo-info">
+                <button type="button" class="logo-name" id="logoName" title="Replace logo">logo</button>
+                <button type="button" class="logo-del" id="logoRemove">
+                  <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path transform="translate(2.5 2)" d="M0 2.5H1.5M15 2.5H13.5M1.5 2.5H4.5M1.5 2.5L2.5 14.5H12.5L13.5 2.5M13.5 2.5H10.5M4.5 2.5H7.5H10.5M4.5 2.5L4.868 1.397C5.245 0.264 6.313 0 7.5 0C8.687 0 9.755 0.264 10.132 1.397L10.5 2.5M5.5 10.5V6.5M9.5 10.5V6.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                  <span>Delete</span>
+                </button>
+              </div>
+            </div>
           </div>
         </section>
 
       </div>
 
-      <!-- Download: main action plus format and size menu -->
-      <div class="download-split disabled-content" id="dlSplit">
-        <button class="download-btn" id="dlBtn" disabled>
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" aria-hidden="true"><path d="M12 3v12M6 10l6 6 6-6M4 21h16"/></svg>
-          <span class="download-text">
-            <span id="dlLabel">Download as SVG</span>
-            <small id="dlSub"></small>
-          </span>
-        </button>
-        <button type="button" class="download-caret" id="dlMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="dlMenu" aria-label="Choose file format and size">
-          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M4 7l6 6 6-6"/></svg>
-        </button>
-        <div class="download-menu hidden" id="dlMenu">
-          <div class="menu-title" id="formatTitle">File format</div>
-          <div class="chips" id="typeChips" role="radiogroup" aria-labelledby="formatTitle">
-            <button type="button" data-type="svg" class="chip active" role="radio" aria-checked="true">SVG</button>
+      <!-- Export: format, size, then the actions -->
+      <div class="export disabled-content" id="dlSplit">
+        <div class="formats">
+          <div class="seg" id="typeChips" role="radiogroup" aria-label="File format">
             <button type="button" data-type="png" class="chip" role="radio" aria-checked="false">PNG</button>
             <button type="button" data-type="jpg" class="chip" role="radio" aria-checked="false">JPG</button>
+            <button type="button" data-type="svg" class="chip active" role="radio" aria-checked="true">SVG</button>
           </div>
-          <div class="menu-title" id="sizeTitle">Width (px)</div>
-          <div class="chips" id="resolutionChips" role="radiogroup" aria-labelledby="sizeTitle">
+          <div class="seg" id="resolutionChips" role="radiogroup" aria-label="Width in pixels">
             <button type="button" data-size="512" class="chip" role="radio" aria-checked="false">512</button>
             <button type="button" data-size="1024" class="chip" role="radio" aria-checked="false">1024</button>
             <button type="button" data-size="2048" class="chip" role="radio" aria-checked="false">2048</button>
             <button type="button" data-size="4096" class="chip" role="radio" aria-checked="false">4096</button>
           </div>
         </div>
-      </div>
 
-      <!-- Secondary actions -->
-      <div class="actions">
-        <button type="button" class="chip" id="copyBtn" disabled>Copy image</button>
-        <button type="button" class="chip" id="linkBtn" disabled>Copy link</button>
+        <div class="buttons">
+          <button class="download-btn" id="dlBtn" disabled>
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 18H18M10 13V1M10 13L15 8M10 13L5 8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span id="dlLabel">Download</span>
+            <small id="dlSub" hidden></small>
+          </button>
+          <button type="button" class="copy-btn" id="copyBtn" disabled>
+            <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="2" y="6" width="12" height="12"/><path d="M6 6V2H18V14H14"/></g></svg>
+            Copy
+          </button>
+        </div>
       </div>
       <p class="note" id="status" role="status" aria-live="polite"></p>
-
-      <!-- Recent -->
-      <section class="row hidden" id="recentSection">
-        <h2 class="row-label">Recent</h2>
-        <div class="row-body">
-          <ul class="recent-list" id="recentList"></ul>
-          <button type="button" class="chip muted" id="recentClear">Clear all</button>
-        </div>
-      </section>
     </main>
 
-    <!-- QR Preview -->
-    <div class="qr-container">
-      <div id="eyes">
-        <div id="eye-left" class="eye">
-          <div class="white">
-            <div class="pupil"></div>
-          </div>
-        </div>
-        <div id="eye-right" class="eye">
-          <div class="white">
-            <div class="pupil"></div>
-          </div>
-        </div>
-      </div>
-      <div id="lips">
-        <div id="mouth-container">
-          <div id="mouth">
-            <div class="shadow"></div>
-            <div id="tongue">
-              <div id="tongue-top"></div>
-              <div id="previewQR" class="preview-canvas"></div> 
-              <svg id="tongue-bottom" viewBox="0 0 300 10" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M300 0H0V7C0 8.65685 1.34315 10 3 10H37.5L74.4157 4.98671C74.8035 4.93405 75.1965 4.93405 75.5843 4.98671L112.5 10H148.026H187.5L225 4.90736H267.434H297C298.657 4.90736 300 3.56422 300 1.90736V0Z"/>
-              </svg>
+    <!-- Machine: one photo (machine, wall, light) with live parts on top: pupils, lamp, paper with the code -->
+    <div class="stage">
+      <div class="machine" id="machine">
+        <img class="machine-photo" src="other/scene.webp" srcset="other/scene-small.webp 1600w, other/scene.webp 2900w" sizes="(max-width: 1099px) 800px, 1450px" width="2900" height="1938" alt="" fetchpriority="high" />
+        <div class="lamp" aria-hidden="true"></div>
+        <div class="white white-left" aria-hidden="true"><div class="pupil"></div></div>
+        <div class="white white-right" aria-hidden="true"><div class="pupil"></div></div>
+        <!-- Starts at the top of the slot: everything above it is hidden, as if inside the machine -->
+        <div class="outlet" id="outlet">
+          <div class="cast-zone cast-body" aria-hidden="true"><div class="cast" hidden></div></div>
+          <div class="cast-zone cast-wall" aria-hidden="true"><div class="cast" hidden></div></div>
+          <div class="sheet" id="sheet" hidden>
+            <div class="paper">
+              <div id="previewQR"></div>
             </div>
           </div>
+          <div class="slot-shade" aria-hidden="true"></div>
         </div>
       </div>
     </div>
