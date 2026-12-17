@@ -17,7 +17,6 @@
   const markerChips = $('#markerChips');
   const marginChips = $('#marginChips');
   const mainEl = $('main');
-  const modeSwitch = $('#modeSwitch');
   const modeBtns = [$('#modeQr'), $('#modeBar')];
   const bformatChips = $('#bformatChips');
   const textToggle = $('#textToggle');
@@ -31,14 +30,13 @@
   const errorEl = $('#qrError');
   const statusEl = $('#status');
   const previewQREl = $('#previewQR');
-  const machineEl = $('#machine');
-  const outletEl = $('#outlet');
 
   // ---------- State ----------
   // dots-h and dots-v join neighbouring dots into horizontal or vertical lines
   const PATTERNS = ['squares', 'dots', 'dots-h', 'dots-v'];
   const MARKERS = ['square', 'rounded', 'circle']; // finder (position) markers
-  const FORMATS = ['svg', 'png', 'jpg'];
+  const FORMATS = ['png', 'jpg', 'svg', 'eps', 'pdf'];
+  const VECTOR = ['svg', 'eps', 'pdf']; // the size in pixels does not matter for these
   const SIZES = [512, 1024, 2048, 4096];
   const MODES = ['qr', 'bar'];
   const BFORMATS = {
@@ -47,7 +45,7 @@
     upca: { lib: 'UPC', error: 'UPC-A needs 11 digits, or 12 with a correct check digit.' },
   };
   // Margin choices differ per mode: QR counts modules, a barcode needs a wider quiet zone
-  const MARGINS = [0, 1, 2, 3];
+  const MARGINS = [0, 1, 2, 3, 4];
   const BMARGINS = [0, 5, 10, 20];
 
   const DEFAULTS = {
@@ -57,10 +55,10 @@
     btext: true,
     pattern: 'squares',
     markers: 'square',
-    ftype: 'svg',
+    ftype: 'png',
     qrColor: '#000000',
     bgColor: '#FFFFFF',
-    resolution: 1024,
+    resolution: 512,
     margin: 2,
     transparent: false,
   };
@@ -74,7 +72,9 @@
   let lastUrl = null;
   let lastFmt = null;
   let generateTimeout = null;
+  let job = 0; // number of the latest generation; older ones drop their file
   let statusTimeout = null;
+  let copiedTimeout = null;
 
   // ---------- Helpers ----------
   function isValidHex(hex) {
@@ -98,8 +98,9 @@
     selectChip(group, null);
   }
 
-  function flash(msg) {
+  function flash(msg, quiet = false) {
     statusEl.textContent = msg;
+    statusEl.classList.toggle('quiet', quiet);
     clearTimeout(statusTimeout);
     statusTimeout = setTimeout(() => { statusEl.textContent = ''; }, 2500);
   }
@@ -177,6 +178,15 @@
     if (syncText && !cfg.transparent) bgColorHexEl.value = hex;
   }
 
+  // With the alpha attribute Safari gives "color(srgb 1 0.5 0 / 0)", other browsers "#ff8000".
+  // Without it a transparent color would come as black.
+  function parsePicked(value) {
+    if (isValidHex(value)) return { hex: value.toUpperCase(), alpha: 1 };
+    const [r, g, b, alpha = 1] = (value.replace('srgb', '').match(/[\d.]+(e-?\d+)?/gi) || [0, 0, 0]).map(Number);
+    const hex = '#' + [r, g, b].map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
+    return { hex, alpha };
+  }
+
   colorEl.addEventListener('input', (e) => {
     setQrColor(e.target.value.toUpperCase());
     generateQR();
@@ -196,9 +206,14 @@
 
   // Picking a color or typing a hex turns transparency off; emptying the field turns it on
   bgColorEl.addEventListener('input', (e) => {
-    setTransparent(false, false);
-    setBgColor(e.target.value.toUpperCase());
+    const { hex, alpha } = parsePicked(e.target.value);
+    // The picker itself is not touched here: that would move its opacity slider back
+    if (alpha > 0) cfg.bgColor = hex;
+    setTransparent(alpha === 0);
     generateQR();
+  });
+  bgColorEl.addEventListener('change', () => {
+    if (!cfg.transparent) setBgColor(cfg.bgColor);
   });
   bgColorHexEl.addEventListener('input', (e) => {
     const raw = e.target.value.trim();
@@ -233,7 +248,7 @@
   function applyFormat(ftype, resolution) {
     cfg.ftype = ftype;
     selectChip(typeChips, typeChips.querySelector(`button[data-type="${ftype}"]`));
-    if (ftype === 'svg') {
+    if (VECTOR.includes(ftype)) {
       resolutionChips.classList.add('disabled');
       selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${cfg.resolution}"]`));
     } else {
@@ -242,7 +257,7 @@
       selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${resolution}"]`));
     }
     // JPG cannot be transparent
-    bgColorHexEl.title = ftype === 'jpg' ? 'Transparent background is not available for JPG' : 'Leave empty for a transparent background (SVG and PNG)';
+    bgColorHexEl.title = ftype === 'jpg' ? 'Transparent background is not available for JPG' : 'Leave empty for a transparent background (all formats except JPG)';
     updateDownloadLabel();
   }
 
@@ -291,7 +306,7 @@
       marginChips.appendChild(b);
     });
     selectChip(marginChips, marginChips.querySelector(`button[data-margin="${activeMargin()}"]`));
-    $('#marginTitle').textContent = cfg.mode === 'bar' ? 'Quiet zone' : 'Margin';
+    $('#marginTitle').textContent = cfg.mode === 'bar' ? 'Quiet zone' : 'Margins';
   }
 
   marginChips.addEventListener('click', (e) => {
@@ -325,7 +340,6 @@
     cfg.mode = mode;
     const bar = mode === 'bar';
     mainEl.dataset.mode = mode;
-    modeSwitch.setAttribute('aria-checked', String(bar));
     modeBtns[0].setAttribute('aria-pressed', String(!bar));
     modeBtns[1].setAttribute('aria-pressed', String(bar));
     // Transparent hint and download label depend on the mode too
@@ -340,14 +354,13 @@
     generateQR();
   }
 
-  modeSwitch.addEventListener('click', () => setMode(cfg.mode === 'bar' ? 'qr' : 'bar'));
   modeBtns.forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
 
   typeChips.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-type]');
     if (!btn) return;
-    applyFormat(btn.dataset.type, 1024);
-    generateQR(false);
+    applyFormat(btn.dataset.type, cfg.resolution);
+    generateQR();
   });
 
   resolutionChips.addEventListener('click', (e) => {
@@ -356,7 +369,7 @@
     selectChip(resolutionChips, btn);
     cfg.resolution = parseInt(btn.dataset.size, 10);
     updateDownloadLabel();
-    generateQR(false);
+    generateQR();
   });
 
   dataEl.addEventListener('input', () => generateQR());
@@ -783,138 +796,216 @@
     });
   }
 
-  // ---------- Printing ----------
-  // The sheet in photo units, the same as --u in the styles
-  const SHEET = { w: 425, lead: 75, tail: 16, side: 24, scale: 3 };
-  // How much the sheet bends: wider at the bottom, the middle hangs lower than the edges,
-  // a slight drift to the side, rows packed tighter where the paper turns to the viewer
-  const BEND = { flare: 0.07, bow: 11, drift: 4, pack: 0.04 };
-  let lastPrint = null;
+  // ---------- EPS and PDF ----------
+  // Both are drawn from one description: size, background, path segments, texts and the logo.
+  // Coordinates go down from the top-left corner, like in SVG; the files flip the axis themselves.
+  const num = (v) => String(+v.toFixed(3));
+  const rgb = (hex) => [1, 3, 5].map((i) => num(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ');
 
-  const grain = new Image(); // fibres and soft creases
-  grain.onload = () => { if (lastPrint) drawSheet(lastPrint); };
-  grain.src = 'other/paper.webp';
-
-  function newCanvas(w, h) {
-    const c = document.createElement('canvas');
-    c.width = Math.round(w);
-    c.height = Math.round(h);
-    return c;
-  }
-
-  // Canvas text doesn't wait for the web font, so redraw the digits once it is ready
-  document.fonts.load('500 48px Inter', '0123456789').then(() => {
-    if (lastQR && lastQR.kind === 'bar') generateQR(false);
-  }, () => {});
-
-  // Flat sheet: blank lead, code, torn bottom edge, paper texture
-  function flatSheet({ code, transparent, bg }) {
-    const { w, lead, tail, scale } = SHEET;
-    const codeH = (w * code.height) / code.width;
-    const h = lead + codeH + tail;
-    const c = newCanvas(w * scale, h * scale);
-    const ctx = c.getContext('2d');
-    ctx.scale(scale, scale);
-
-    let seed = 11; // fixed, so the tear is the same on every sheet
-    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-    ctx.beginPath();
-    ctx.moveTo(0, 0);
-    ctx.lineTo(w, 0);
-    for (let x = w, i = 0; x > 0; x -= 2.4 + rnd() * 0.8, i++) {
-      ctx.lineTo(x, h - (i % 2 ? rnd() * 2.4 : 5 + rnd() * 1.6));
-    }
-    ctx.lineTo(0, h - 5);
-    ctx.closePath();
-    ctx.clip();
-
-    ctx.fillStyle = transparent ? '#fff' : bg;
-    ctx.fillRect(0, 0, w, h);
-    if (transparent) {
-      const cell = 10;
-      ctx.fillStyle = '#ddd';
-      for (let y = 0; y * cell < h; y++) {
-        for (let x = y % 2; x * cell < w; x += 2) ctx.fillRect(x * cell, y * cell, cell, cell);
+  // Segments of a path made by rrPath: lines and clockwise quarter circles
+  function pathSegments(d) {
+    const K = 0.5523; // a quarter circle as a Bezier curve
+    const out = [];
+    let x = 0;
+    let y = 0;
+    for (const [, cmd, args] of d.matchAll(/([MHVAZ])([^MHVAZ]*)/g)) {
+      const a = args.trim().split(/\s+/).map(Number);
+      if (cmd === 'Z') { out.push(['z']); continue; }
+      const x0 = x;
+      const y0 = y;
+      if (cmd === 'M') [x, y] = a;
+      else if (cmd === 'H') [x] = a;
+      else if (cmd === 'V') [y] = a;
+      else [x, y] = a.slice(5);
+      if (cmd === 'M') out.push(['m', x, y]);
+      else if (cmd !== 'A') out.push(['l', x, y]);
+      else {
+        const dx = (x - x0) * K;
+        const dy = (y - y0) * K;
+        if ((x - x0) * (y - y0) > 0) out.push(['c', x0 + dx, y0, x, y - dy, x, y]);
+        else out.push(['c', x0, y0 + dy, x - dx, y, x, y]);
       }
     }
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(code, 0, lead, w, codeH);
-
-    ctx.globalCompositeOperation = 'multiply';
-    if (grain.complete && grain.naturalWidth) {
-      ctx.drawImage(grain, 0, 0, w, (w * grain.naturalHeight) / grain.naturalWidth);
-    }
-    // Light comes from the front: the sides of the bent sheet turn away from it
-    const sides = ctx.createLinearGradient(0, 0, w, 0);
-    sides.addColorStop(0, 'rgba(60, 56, 52, 0.2)');
-    sides.addColorStop(0.16, 'rgba(60, 56, 52, 0.05)');
-    sides.addColorStop(0.42, 'rgba(60, 56, 52, 0)');
-    sides.addColorStop(0.78, 'rgba(60, 56, 52, 0.07)');
-    sides.addColorStop(1, 'rgba(60, 56, 52, 0.26)');
-    ctx.fillStyle = sides;
-    ctx.fillRect(0, 0, w, h);
-    // Soft shade where the sheet starts to turn towards the viewer
-    const turn = ctx.createLinearGradient(0, 0, 0, h);
-    turn.addColorStop(0.2, 'rgba(60, 56, 52, 0)');
-    turn.addColorStop(0.62, 'rgba(60, 56, 52, 0.1)');
-    turn.addColorStop(1, 'rgba(60, 56, 52, 0)');
-    ctx.fillStyle = turn;
-    ctx.fillRect(0, 0, w, h);
-    return c;
+    return out;
   }
 
-  // Bend in two passes: rows get wider and shift, then columns stretch into an arc
-  function drawSheet(print) {
-    const { w, side, scale } = SHEET;
-    const flat = flatSheet(print);
-    const H = flat.height;
-    const W = Math.round((w + side * 2) * scale);
-
-    const rows = newCanvas(W, H);
-    const rctx = rows.getContext('2d');
-    for (let y = 0; y < H; y++) {
-      const v = y / H;
-      const src = (v + BEND.pack * (v * v * v - v)) * H;
-      const rowW = flat.width * (1 + BEND.flare * v * v);
-      rctx.drawImage(flat, 0, Math.min(src, H - 1), flat.width, 1, (W - rowW) / 2 + BEND.drift * scale * v * v, y, rowW, 1);
+  // The logo as pixels: color and transparency separately
+  function logoPixels(box) {
+    const k = 512 / Math.max(box.w, box.h);
+    const w = Math.max(1, Math.round(box.w * k));
+    const h = Math.max(1, Math.round(box.h * k));
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(logo.img, 0, 0, w, h);
+    const px = ctx.getImageData(0, 0, w, h).data;
+    const color = new Uint8Array(w * h * 3);
+    const alpha = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++) {
+      color.set(px.subarray(i * 4, i * 4 + 3), i * 3);
+      alpha[i] = px[i * 4 + 3];
     }
-
-    previewQREl.width = W;
-    previewQREl.height = H + Math.ceil(BEND.bow * scale);
-    const ctx = previewQREl.getContext('2d');
-    const step = 2;
-    for (let x = 0; x < W; x += step) {
-      const k = (x + step / 2) / W * 2 - 1;
-      ctx.drawImage(rows, x, 0, step, H, x, 0, step, H + BEND.bow * scale * (1 - k * k));
-    }
-    outletEl.style.setProperty('--ratio', print.code.height / print.code.width);
+    return { ...box, pw: w, ph: h, color, alpha };
   }
 
-  // The sheet goes back into the machine and waits there for the next code
-  function retractSheet() {
-    outletEl.classList.add('raised');
-  }
-
-  function releaseSheet(animate) {
-    if (!outletEl.classList.contains('raised')) return;
-    outletEl.classList.toggle('instant', !animate);
-    outletEl.getBoundingClientRect(); // apply the new size before the sheet moves
-    outletEl.classList.remove('raised');
-    if (!animate) {
-      outletEl.getBoundingClientRect();
-      outletEl.classList.remove('instant');
+  function vectorDrawing(m, opts) {
+    const bg = isTransparent(opts) ? null : cfg.bgColor;
+    if (m.kind === 'bar') {
+      const cell = 4;
+      const { L, rects, texts, fontSize } = barShapes(m, cell);
+      return {
+        w: L.w * cell, h: L.h * cell, bg, ink: cfg.qrColor, fontSize, image: null,
+        paths: rects.map((r) => pathSegments(rrPath(r.x, r.y, r.w, r.h, 0))),
+        texts: texts.map((t) => ({ s: t.s, x: t.x, y: t.y, fit: t.fit ? t.w - 2 * cell : 0 })),
+      };
     }
+    const cell = 8;
+    const n = m.getModuleCount();
+    const size = (n + 2 * cfg.margin) * cell;
+    const off = cfg.margin * cell;
+    const paths = buildShapes(m, cell, off).map((s) => pathSegments(
+      s.t === 'path' ? s.d
+        : s.t === 'circle' ? rrPath(s.cx - s.r, s.cy - s.r, 2 * s.r, 2 * s.r, s.r)
+          : rrPath(s.x, s.y, s.w, s.h, s.rx || 0)
+    ));
+    const box = logoBox(n, cell, off);
+    return { w: size, h: size, bg, ink: cfg.qrColor, fontSize: 0, paths, texts: [], image: box && logoPixels(box) };
   }
 
-  function printSheet(code, transparent, animate) {
-    const first = !lastPrint;
-    lastPrint = { code, transparent, bg: cfg.bgColor };
+  const bytesOf = (str) => Uint8Array.from(str, (ch) => ch.charCodeAt(0) & 255);
+
+  // zlib compression, or null where the browser can't do it
+  async function deflate(bytes) {
+    if (typeof CompressionStream !== 'function') return null;
+    const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate'));
+    return new Uint8Array(await new Response(stream).arrayBuffer());
+  }
+
+  const psString = (s) => `(${s.replace(/[\\()]/g, '\\$&').replace(/[^ -~]/g, '')})`;
+  const segmentsText = (paths) => paths.map((p) => p.map(([op, ...a]) => (op === 'z' ? 'h' : `${a.map(num).join(' ')} ${op}`)).join(' ')).join('\n');
+
+  // Widths of Helvetica characters from space to tilde, in 1/1000 of the font size
+  const HELVETICA = [278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556, 556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667, 556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556, 556, 500, 556, 556, 278, 556, 556, 222, 222, 500, 222, 833, 556, 556, 556, 556, 333, 500, 278, 556, 500, 722, 500, 500, 500, 334, 260, 334, 584];
+  const textWidth = (s, size) => [...s].reduce((sum, ch) => sum + (HELVETICA[ch.charCodeAt(0) - 32] || 0), 0) * size / 1000;
+
+  async function toPDF(d) {
+    const W = num(d.w);
+    const H = num(d.h);
+    let page = `1 0 0 -1 0 ${H} cm\n`;
+    if (d.bg) page += `${rgb(d.bg)} rg 0 0 ${W} ${H} re f\n`;
+    page += `${rgb(d.ink)} rg\n${segmentsText(d.paths)}\nf*\n`;
+    d.texts.forEach((t) => {
+      const width = textWidth(t.s, d.fontSize);
+      const k = t.fit ? t.fit / width : 1;
+      page += `BT /F1 ${num(d.fontSize)} Tf ${num(k)} 0 0 -1 ${num(t.x - (width * k) / 2)} ${num(t.y)} Tm ${psString(t.s)} Tj ET\n`;
+    });
+    const img = d.image;
+    if (img) page += `q ${num(img.w)} 0 0 ${num(-img.h)} ${num(img.x)} ${num(img.y + img.h)} cm /Im1 Do Q\n`;
+
+    const objects = [];
+    const add = (dict, data) => objects.push({ dict, data });
+    const addStream = async (dict, raw) => {
+      const packed = await deflate(raw);
+      add(`${dict}${packed ? ' /Filter /FlateDecode' : ''}`, packed || raw);
+    };
+    add('/Type /Catalog /Pages 2 0 R');
+    add('/Type /Pages /Kids [3 0 R] /Count 1');
+    add(`/Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >>${img ? ' /XObject << /Im1 6 0 R >>' : ''} >>`);
+    await addStream('', bytesOf(page));
+    add('/Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding');
+    if (img) {
+      const base = `/Type /XObject /Subtype /Image /Width ${img.pw} /Height ${img.ph} /BitsPerComponent 8`;
+      await addStream(`${base} /ColorSpace /DeviceRGB /SMask 7 0 R`, img.color);
+      await addStream(`${base} /ColorSpace /DeviceGray`, img.alpha);
+    }
+
+    const parts = [];
+    let pos = 0;
+    const put = (p) => {
+      const b = typeof p === 'string' ? bytesOf(p) : p;
+      parts.push(b);
+      pos += b.length;
+    };
+    put('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
+    const offsets = objects.map((o, i) => {
+      const at = pos;
+      put(`${i + 1} 0 obj\n<< ${o.dict}${o.data ? ` /Length ${o.data.length}` : ''} >>\n`);
+      if (o.data) {
+        put('stream\n');
+        put(o.data);
+        put('\nendstream\n');
+      }
+      put('endobj\n');
+      return at;
+    });
+    const xref = pos;
+    put(`xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`);
+    put(`trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+
+  async function toEPS(d) {
+    const W = num(d.w);
+    const H = num(d.h);
+    const out = [
+      '%!PS-Adobe-3.0 EPSF-3.0',
+      `%%BoundingBox: 0 0 ${Math.ceil(d.w)} ${Math.ceil(d.h)}`,
+      `%%HiResBoundingBox: 0 0 ${W} ${H}`,
+      '%%LanguageLevel: 3',
+      '%%EndComments',
+      '10 dict begin gsave',
+      '/m /moveto load def /l /lineto load def /c /curveto load def /h /closepath load def',
+      `0 ${H} translate 1 -1 scale`,
+    ];
+    if (d.bg) out.push(`${rgb(d.bg)} setrgbcolor 0 0 ${W} ${H} rectfill`);
+    // One fill per shape: old printers limit the length of a path
+    out.push(`${rgb(d.ink)} setrgbcolor`);
+    d.paths.forEach((p) => out.push(`newpath ${segmentsText([p])} eofill`));
+    if (d.texts.length) out.push(`/Helvetica findfont ${num(d.fontSize)} scalefont setfont`);
+    d.texts.forEach((t) => {
+      const width = textWidth(t.s, d.fontSize);
+      const k = t.fit ? t.fit / width : 1;
+      out.push(`gsave ${num(t.x - (width * k) / 2)} ${num(t.y)} translate ${num(k)} -1 scale 0 0 moveto ${psString(t.s)} show grestore`);
+    });
+    const img = d.image;
+    if (img) {
+      // EPS has no partial transparency, so the logo is laid over the background color
+      const back = [1, 3, 5].map((i) => parseInt((d.bg || '#FFFFFF').slice(i, i + 2), 16));
+      const flat = img.color.map((v, i) => Math.round(back[i % 3] + ((v - back[i % 3]) * img.alpha[Math.floor(i / 3)]) / 255));
+      const packed = await deflate(flat);
+      const hex = Array.from(packed || flat, (b) => b.toString(16).padStart(2, '0')).join('');
+      out.push(
+        `gsave ${num(img.x)} ${num(img.y)} translate ${num(img.w)} ${num(img.h)} scale`,
+        '/DeviceRGB setcolorspace',
+        `<< /ImageType 1 /Width ${img.pw} /Height ${img.ph} /BitsPerComponent 8 /Decode [0 1 0 1 0 1]`,
+        `/ImageMatrix [${img.pw} 0 0 ${img.ph} 0 0] /DataSource currentfile /ASCIIHexDecode filter${packed ? ' /FlateDecode filter' : ''} >> image`,
+        `${hex.replace(/.{120}/g, '$&\n')}>`,
+        'grestore'
+      );
+    }
+    out.push('grestore end', '%%EOF', '');
+    return new Blob([out.join('\n')], { type: 'application/postscript' });
+  }
+
+  // ---------- Preview ----------
+  // The paper has the color of the background; a transparent one is a checkerboard,
+  // dark for light codes and light for dark codes, so that the code can be seen
+  const isDark = (hex) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    return 0.299 * r + 0.587 * g + 0.114 * b < 110;
+  };
+
+  function showCode(svg) {
+    const transparent = cfg.transparent && cfg.ftype !== 'jpg';
+    // The paper comes out only for the first code, later changes are shown in place
+    const first = svg && !previewQREl.firstChild;
+    if (first || !svg) previewQREl.classList.toggle('print', !!svg);
     previewQREl.classList.remove('stale');
-    drawSheet(lastPrint);
-    releaseSheet(animate || !first);
-    if (animate) {
-      machineEl.querySelector('.lamp').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, easing: 'ease-out' });
-    }
+    previewQREl.classList.toggle('checker', transparent);
+    previewQREl.classList.toggle('light', isDark(cfg.qrColor));
+    previewQREl.style.backgroundColor = transparent ? '' : cfg.bgColor;
+    previewQREl.replaceChildren(...(svg ? [svg] : []));
   }
 
   // ---------- Generation ----------
@@ -930,7 +1021,8 @@
     copyBtn.disabled = !enabled;
   }
 
-  function generateQR(animate = true) {
+  function generateQR() {
+    const id = ++job;
     const text = (dataEl.value || '').trim();
     const main = mainEl;
 
@@ -939,8 +1031,7 @@
       clearError();
       setActionsEnabled(false);
       clearTimeout(generateTimeout);
-      retractSheet();
-      lastPrint = null;
+      showCode(null);
       main.querySelectorAll('.row').forEach((section) => {
         if (!section.contains(dataEl)) {
           section.classList.add('disabled-content');
@@ -958,7 +1049,6 @@
       return;
     }
 
-    if (animate) retractSheet();
     clearTimeout(generateTimeout);
     generateTimeout = setTimeout(async () => {
       revoke();
@@ -972,7 +1062,6 @@
         lastQR = null;
         showError(err && err.barcode ? err.message : 'Text is too long for a QR code. Shorten it and try again.');
         previewQREl.classList.add('stale');
-        if (lastPrint) releaseSheet(true);
         return;
       }
       clearError();
@@ -980,18 +1069,24 @@
 
       const transparent = cfg.transparent && cfg.ftype !== 'jpg';
       const svg = renderSVG(qr, { transparent });
-      printSheet(renderCanvas(qr, 1400, { transparent }), transparent, animate);
+      showCode(svg.cloneNode(true));
 
-      if (cfg.ftype === 'svg') {
-        const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
-        lastUrl = URL.createObjectURL(blob);
-        lastFmt = 'svg';
+      const fmt = cfg.ftype;
+      let url;
+      if (fmt === 'svg') {
+        url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
+      } else if (VECTOR.includes(fmt)) {
+        const drawing = vectorDrawing(qr, { transparent });
+        url = URL.createObjectURL(await (fmt === 'pdf' ? toPDF(drawing) : toEPS(drawing)));
       } else {
-        const canvas = renderCanvas(qr, cfg.resolution, { transparent });
-        const mime = cfg.ftype === 'jpg' ? 'image/jpeg' : 'image/png';
-        lastUrl = await toBlobUrl(canvas, mime);
-        lastFmt = cfg.ftype;
+        url = await toBlobUrl(renderCanvas(qr, cfg.resolution, { transparent }), fmt === 'jpg' ? 'image/jpeg' : 'image/png');
       }
+      if (id !== job) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+      lastUrl = url;
+      lastFmt = fmt;
 
       setActionsEnabled(true);
     }, 300);
@@ -1025,7 +1120,7 @@
   copyBtn.addEventListener('click', async () => {
     if (!lastQR) return;
     const qr = lastQR;
-    const size = cfg.ftype === 'svg' ? 1024 : cfg.resolution;
+    const size = VECTOR.includes(cfg.ftype) ? 1024 : cfg.resolution;
     const blobPromise = new Promise((resolve, reject) => {
       renderCanvas(qr, size, { transparent: cfg.transparent }).toBlob(
         (b) => (b ? resolve(b) : reject(new Error('no blob'))),
@@ -1034,7 +1129,10 @@
     });
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
-      flash('Image copied');
+      flash('Image copied', true);
+      copyBtn.classList.add('copied');
+      clearTimeout(copiedTimeout);
+      copiedTimeout = setTimeout(() => copyBtn.classList.remove('copied'), 2000);
     } catch (err) {
       flash('Copying images is not supported here');
     }
@@ -1111,117 +1209,7 @@
   }
   syncUI();
   updateLogoUI();
-  generateQR(!fromHash);
-
-  // ---------- Eyes: pupils follow the pointer ----------
-  const pupils = Array.from(document.querySelectorAll('.pupil'));
-  const eyes = pupils.map((pupil) => ({
-    pupil,
-    white: pupil.closest('.white'),
-    cx: 0,
-    cy: 0,
-    x: 0,
-    y: 0,
-  }));
-
-  // Pupils dilate in the dark and shrink in the light
-  const PUPIL_SCALE = { dark: 1.25, light: 0.85 };
-  let scaleTarget = PUPIL_SCALE.dark;
-  let scaleNow = scaleTarget;
-  let whiteR = 0;
-  let pupilR = 0;
-  const sensitivity = 0.12;
-  let pointer = null;
-
-  function measure() {
-    const e = eyes[0];
-    if (!e) return;
-    whiteR = e.white.offsetWidth / 2;
-    pupilR = e.pupil.offsetWidth / 2; // layout size, unaffected by the scale transform
-    eyes.forEach((s) => {
-      const r = s.white.getBoundingClientRect();
-      s.cx = r.left + r.width / 2;
-      s.cy = r.top + r.height / 2;
-    });
-  }
-  measure();
-  window.addEventListener('resize', measure);
-  window.addEventListener('scroll', measure, { passive: true });
-
-  // One loop moves the pupils and animates their size, so a pupil can never leave the white:
-  // the allowed offset is recomputed from the current size on every frame.
-  let rafId = null;
-  let lastTime = 0;
-  function tick(now) {
-    const dt = Math.min(64, lastTime ? now - lastTime : 16);
-    lastTime = now;
-    const kPos = 1 - Math.exp(-dt / 70);
-    const kScale = 1 - Math.exp(-dt / 90);
-
-    scaleNow += (scaleTarget - scaleNow) * kScale;
-    if (Math.abs(scaleTarget - scaleNow) < 0.002) scaleNow = scaleTarget;
-    const limit = Math.max(0, whiteR - pupilR * scaleNow);
-
-    let moving = scaleNow !== scaleTarget;
-    eyes.forEach((s) => {
-      let tx = 0;
-      let ty = 0;
-      if (pointer) {
-        const dx = pointer.x - s.cx;
-        const dy = pointer.y - s.cy;
-        const dist = Math.hypot(dx, dy) || 1;
-        const mag = Math.min(limit, dist * sensitivity);
-        tx = (dx / dist) * mag;
-        ty = (dy / dist) * mag;
-      }
-      s.x += (tx - s.x) * kPos;
-      s.y += (ty - s.y) * kPos;
-      const d = Math.hypot(s.x, s.y);
-      if (d > limit) {
-        s.x *= limit / d;
-        s.y *= limit / d;
-      }
-      if (Math.abs(tx - s.x) > 0.05 || Math.abs(ty - s.y) > 0.05) moving = true;
-      s.pupil.style.transform = `translate3d(${s.x.toFixed(2)}px, ${s.y.toFixed(2)}px, 0) scale(${scaleNow.toFixed(3)})`;
-    });
-
-    // Idle: stop the loop until the pointer moves or the theme changes
-    rafId = moving ? requestAnimationFrame(tick) : null;
-    if (!moving) lastTime = 0;
-  }
-
-  function wake() {
-    if (rafId === null && !document.hidden) rafId = requestAnimationFrame(tick);
-  }
-
-  function track(clientX, clientY) {
-    pointer = { x: clientX, y: clientY };
-    wake();
-  }
-
-  document.addEventListener('pointermove', (e) => track(e.clientX, e.clientY), { passive: true });
-  document.addEventListener('pointerdown', (e) => track(e.clientX, e.clientY), { passive: true });
-  // Touch fallback: pointer events are cancelled once the browser starts scrolling
-  const onTouch = (e) => {
-    const t = e.touches[0];
-    if (t) track(t.clientX, t.clientY);
-  };
-  document.addEventListener('touchstart', onTouch, { passive: true });
-  document.addEventListener('touchmove', onTouch, { passive: true });
-
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) {
-      if (rafId !== null) cancelAnimationFrame(rafId);
-      rafId = null;
-      lastTime = 0;
-    } else {
-      wake();
-    }
-  });
-
-  // ---------- Pupils ----------
-  scaleTarget = PUPIL_SCALE.dark;
-  scaleNow = scaleTarget;
-  measure();
-  tick(performance.now());
+  generateQR();
+  // Ready to type; on a touch screen this would open the keyboard
+  if (!dataEl.value && matchMedia('(hover: hover)').matches) dataEl.focus({ preventScroll: true });
 })();
