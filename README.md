@@ -5,7 +5,7 @@ Free QR code and barcode generator. No ads, no login, no server: everything runs
 - Patterns: squares, dots, dots joined into horizontal lines, dots joined into vertical lines
 - corner markers (the three big corner squares) as square, rounded or circle
 - Barcode mode (switch in the title): Code 128, GS1-128, Code 39, ITF-14, EAN-13, EAN-8, UPC-A, UPC-E; proportions from 1:1 to 4:1, with or without the text under the bars. The field takes only the characters and the length of the format, zeros and the check digit are added, and the line under the field shows what is in the code
-- Colors with opacity for the pattern and the background (a see-through pattern is cut out of the background; JPG and EPS put white or black under it, whichever gives more contrast), margin (quiet zone), optional logo in the center
+- Colors for the pattern and the background, an empty field makes one transparent (a transparent pattern is cut out of the background; JPG and EPS use white or black for it, whichever gives more contrast), margin (quiet zone), optional logo in the center
 - Export: PNG and JPG (512 to 4096 px), SVG, EPS and PDF (vector), copy as image
 - Share a code by copying the address of the page: it holds the text and the settings
 - Settings and the texts are kept in your browser's `localStorage` only
@@ -40,7 +40,7 @@ The page keeps its address up to date: the URL hash holds the text and only the 
 | --- | --- | --- |
 | `d` | text | empty |
 | `a` | mode: `bar` for a barcode | QR |
-| `c`, `b` | pattern and background color, `RRGGBB` or `RRGGBBAA` | `000000`, `FFFFFF` |
+| `c`, `b` | pattern and background color, `RRGGBB`, or `RRGGBB00` for a transparent one | `000000`, `FFFFFF` |
 | `f` | file: `png`, `jpg`, `svg`, `eps`, `pdf` | `png` |
 | `r` | width of PNG and JPG: 512, 1024, 2048, 4096 | 512 |
 | `s` | QR pattern: `squares`, `dots`, `dots-h`, `dots-v` | `squares` |

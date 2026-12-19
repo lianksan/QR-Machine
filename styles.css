@@ -590,9 +590,9 @@ main[data-mode="bar"] .field::after {
   opacity: 1;
 }
 
-/* A see-through color lies over a checkerboard */
+/* A transparent color is a checkerboard */
 .color-card.see-through .color-picker {
-  background: linear-gradient(var(--swatch), var(--swatch)), var(--checker);
+  background: var(--checker);
 }
 
 .color-card.see-through .color-picker::-webkit-color-swatch {

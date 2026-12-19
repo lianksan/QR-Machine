@@ -73,7 +73,7 @@
     bgColor: '#FFFFFF',
     resolution: 512,
     margin: 2,
-    qrAlpha: 1, // opacity of the colors, 0 is transparent
+    qrAlpha: 1, // 1 is the color, 0 is transparent, nothing in between
     bgAlpha: 1,
   };
   const cfg = { ...DEFAULTS };
@@ -162,7 +162,7 @@
     if (typeof raw.bgColor === 'string' && isValidHex(raw.bgColor)) out.bgColor = raw.bgColor.toUpperCase();
     if (SIZES.includes(Number(raw.resolution))) out.resolution = Number(raw.resolution);
     if (MARGINS.includes(Number(raw.margin))) out.margin = Number(raw.margin);
-    for (const k of ['qrAlpha', 'bgAlpha']) if (typeof raw[k] === 'number' && raw[k] >= 0 && raw[k] <= 1) out[k] = raw[k];
+    for (const k of ['qrAlpha', 'bgAlpha']) if (typeof raw[k] === 'number') out[k] = raw[k] === 0 ? 0 : 1; // older states have partial ones
     if (raw.transparent === true) out.bgAlpha = 0; // older saved states and links
     return out;
   }
@@ -187,38 +187,25 @@
   }
 
   // ---------- Colors ----------
-  // Both colors work the same: a picker with opacity and a hex field. The field takes #RRGGBB or
-  // #RRGGBBAA, an empty one means transparent
+  // Both colors work the same: a picker and a hex field. An empty field means transparent
   const COLORS = {
     qr: { picker: colorEl, field: colorHexEl, color: 'qrColor', alpha: 'qrAlpha' },
     bg: { picker: bgColorEl, field: bgColorHexEl, color: 'bgColor', alpha: 'bgAlpha' },
   };
 
-  const alphaHex = (alpha) => Math.round(alpha * 255).toString(16).padStart(2, '0').toUpperCase();
-  const colorText = (hex, alpha) => (alpha === 0 ? '' : alpha === 1 ? hex : hex + alphaHex(alpha));
+  const colorText = (hex, alpha) => (alpha === 0 ? '' : hex);
 
-  // "#FF8000" or "#FF800080" to a color and its opacity, null for anything else
+  // "FF8000" or "#ff8000" to "#FF8000", null for anything else
   function parseHex(val) {
     const hex = normalizeHex(val.trim()).toUpperCase();
-    if (isValidHex(hex)) return { hex, alpha: 1 };
-    if (/^#[0-9A-F]{8}$/.test(hex)) return { hex: hex.slice(0, 7), alpha: Math.round((parseInt(hex.slice(7), 16) / 255) * 100) / 100 };
-    return null;
+    return isValidHex(hex) ? hex : null;
   }
 
-  // Short colors: A is AAAAAA, AB is ABABAB, AB3 is AABB33, a fourth digit is the opacity
+  // Short colors: A is AAAAAA, AB is ABABAB, AB3 is AABB33
   function expandHex(val) {
     const short = val.trim().replace('#', '');
-    if (!/^[0-9A-F]{1,4}$/i.test(short)) return null;
+    if (!/^[0-9A-F]{1,3}$/i.test(short)) return null;
     return parseHex(short.length < 3 ? short.repeat(6 / short.length) : short.replace(/./g, '$&$&'));
-  }
-
-  // With the alpha attribute Safari gives "color(srgb 1 0.5 0 / 0)", other browsers "#ff8000".
-  // Without it a transparent color would come as black.
-  function parsePicked(value) {
-    if (isValidHex(value)) return { hex: value.toUpperCase(), alpha: 1 };
-    const [r, g, b, alpha = 1] = (value.replace('srgb', '').match(/[\d.]+(e-?\d+)?/gi) || [0, 0, 0]).map(Number);
-    const hex = '#' + [r, g, b].map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
-    return { hex, alpha: Math.round(alpha * 100) / 100 };
   }
 
   function setColor(side, hex, alpha, { text = true, picker = true } = {}) {
@@ -226,39 +213,32 @@
     cfg[s.color] = hex;
     cfg[s.alpha] = alpha;
     const card = s.picker.closest('.color-card');
-    card.classList.toggle('see-through', alpha < 1);
-    card.style.setProperty('--swatch', hex + alphaHex(alpha));
+    card.classList.toggle('see-through', alpha === 0);
     if (text) s.field.value = colorText(hex, alpha);
-    if (!picker) return;
-    s.picker.value = hex;
-    if (alpha === 0 || alpha === 1) return;
-    // Browsers without opacity in the picker turn this into black
-    s.picker.value = `color(srgb ${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).join(' ')} / ${alpha})`;
-    if (parsePicked(s.picker.value).hex !== hex) s.picker.value = hex;
+    if (picker) s.picker.value = hex;
   }
 
   for (const side of Object.keys(COLORS)) {
     const s = COLORS[side];
     s.picker.addEventListener('input', () => {
-      const { hex, alpha } = parsePicked(s.picker.value);
-      // The picker itself is not touched here: that would move its opacity slider back
-      setColor(side, alpha > 0 ? hex : cfg[s.color], alpha, { picker: false });
+      setColor(side, s.picker.value.toUpperCase(), 1, { picker: false });
       generateQR();
     });
     s.field.addEventListener('input', () => {
-      const typed = s.field.value.trim() === '' ? { hex: cfg[s.color], alpha: 0 } : parseHex(s.field.value);
-      if (!typed) return;
-      setColor(side, typed.hex, typed.alpha, { text: false });
+      const empty = s.field.value.trim() === '';
+      const hex = empty ? cfg[s.color] : parseHex(s.field.value);
+      if (!hex) return;
+      setColor(side, hex, empty ? 0 : 1, { text: false });
       generateQR();
     });
     // Leaving the field or Enter: a short color is completed, anything else goes back to the last good one
     const finish = () => {
-      const typed = expandHex(s.field.value);
-      if (!typed) {
+      const hex = expandHex(s.field.value);
+      if (!hex) {
         s.field.value = colorText(cfg[s.color], cfg[s.alpha]);
         return;
       }
-      setColor(side, typed.hex, typed.alpha);
+      setColor(side, hex, 1);
       generateQR();
     };
     s.field.addEventListener('blur', finish);
@@ -272,11 +252,6 @@
     generateQR();
   });
 
-  const overColor = (hex, alpha, back) => '#' + [1, 3, 5].map((i) => {
-    const b = parseInt(back.slice(i, i + 2), 16);
-    return Math.round(b + (parseInt(hex.slice(i, i + 2), 16) - b) * alpha).toString(16).padStart(2, '0');
-  }).join('').toUpperCase();
-
   // Contrast of two colors, from 1 to 21 (WCAG)
   function contrast(a, b) {
     const light = (hex) => [0.2126, 0.7152, 0.0722].reduce((sum, k, i) => {
@@ -287,15 +262,15 @@
     return Math.max(x, y) / Math.min(x, y);
   }
 
-  // The colors as they go to the file. JPG has no transparency and EPS has no partial one, so there
-  // the colors lie on white or black, whichever makes the code stand out more
+  // The colors as they go to the file. JPG has no transparency and EPS can not cut the pattern out, so
+  // there a transparent color is white or black, whichever makes the code stand out more
   function paintFor(ftype) {
     const p = { bg: cfg.bgColor, bgA: cfg.bgAlpha, ink: cfg.qrColor, inkA: cfg.qrAlpha };
     if (ftype !== 'jpg' && ftype !== 'eps') return p;
     const [white, black] = ['#FFFFFF', '#000000'].map((back) => ({
-      bg: overColor(p.bg, p.bgA, back),
+      bg: p.bgA ? p.bg : back,
       bgA: ftype === 'eps' && p.bgA === 0 ? 0 : 1,
-      ink: overColor(p.ink, p.inkA, back),
+      ink: p.inkA ? p.ink : back,
       inkA: 1,
     }));
     return contrast(black.ink, black.bg) > contrast(white.ink, white.bg) ? black : white;
@@ -906,17 +881,16 @@
   }
 
   // ---------- Renderers ----------
-  // p is the paint: background and pattern (ink) colors with their opacity, see paintFor().
-  // A see-through pattern is cut out of the background, so what lies under the picture shows in it
+  // p is the paint: background and pattern (ink) colors, each with 1 or 0 for transparent, see paintFor().
+  // A transparent pattern is cut out of the background, so what lies under the picture shows in it
 
   function composeSVG(svg, mk, p, w, h, inks) {
     const ink = mk('g', { fill: p.ink });
     ink.append(...inks);
     if (p.bgA > 0) {
       const bg = mk('rect', { fill: p.bg, width: w, height: h });
-      if (p.bgA < 1) bg.setAttribute('fill-opacity', p.bgA);
       svg.appendChild(bg);
-      if (p.inkA < 1) {
+      if (p.inkA === 0) {
         bg.setAttribute('mask', 'url(#holes)');
         // Wider than the picture, like the background in showCode(). Not in %: Finder does not get it
         const all = { x: -0.2 * w, y: -0.2 * h, width: 1.4 * w, height: 1.4 * h };
@@ -927,36 +901,19 @@
         svg.appendChild(mask);
       }
     }
-    if (p.inkA === 0) return;
-    if (p.inkA < 1) ink.setAttribute('opacity', p.inkA);
-    svg.appendChild(ink);
+    if (p.inkA > 0) svg.appendChild(ink);
   }
 
   function composeCanvas(c, p, drawInk) {
     const ctx = c.getContext('2d');
     if (p.bgA > 0) {
-      ctx.globalAlpha = p.bgA;
       ctx.fillStyle = p.bg;
       ctx.fillRect(0, 0, c.width, c.height);
-      ctx.globalAlpha = 1;
     }
-    if (p.inkA === 1) {
-      ctx.fillStyle = p.ink;
-      drawInk(ctx);
-      return ctx;
-    }
-    const layer = document.createElement('canvas');
-    layer.width = c.width;
-    layer.height = c.height;
-    const inkCtx = layer.getContext('2d');
-    inkCtx.fillStyle = p.ink;
-    drawInk(inkCtx);
-    ctx.globalCompositeOperation = 'destination-out';
-    ctx.drawImage(layer, 0, 0);
+    if (p.inkA === 0) ctx.globalCompositeOperation = 'destination-out';
+    ctx.fillStyle = p.ink;
+    drawInk(ctx);
     ctx.globalCompositeOperation = 'source-over';
-    ctx.globalAlpha = p.inkA;
-    ctx.drawImage(layer, 0, 0);
-    ctx.globalAlpha = 1;
     return ctx;
   }
 
@@ -1375,7 +1332,7 @@
   }
 
   function vectorDrawing(m, p) {
-    const paint = { bg: p.bgA > 0 ? p.bg : null, bgA: p.bgA, ink: p.ink, inkA: p.inkA };
+    const paint = { bg: p.bgA > 0 ? p.bg : null, ink: p.ink, inkA: p.inkA };
     if (m.kind === 'bar') {
       const cell = 4;
       const { L, rects, texts, fontSize } = barShapes(m, cell);
@@ -1425,13 +1382,13 @@
       shapes += `BT /F1 ${num(d.fontSize)} Tf ${num(k)} 0 0 -1 ${num(t.x - (width * k) / 2)} ${num(t.y)} Tm ${psString(t.s)} Tj ET\n`;
     });
     if (d.bg) page += `q /Bg gs ${rgb(d.bg)} rg 0 0 ${W} ${H} re f Q\n`;
-    if (d.inkA > 0) page += `q /Ink gs ${rgb(d.ink)} rg\n${shapes}Q\n`;
+    if (d.inkA > 0) page += `q ${rgb(d.ink)} rg\n${shapes}Q\n`;
     const img = d.image;
     if (img) page += `q ${num(img.w)} 0 0 ${num(-img.h)} ${num(img.x)} ${num(img.y + img.h)} cm /Im1 Do Q\n`;
 
-    // A see-through pattern is cut out of the background with a soft mask
-    const holes = d.bg && d.inkA < 1 ? (d.image ? 8 : 6) : 0;
-    const states = `/Bg << /ca ${num(d.bgA)}${holes ? ` /SMask << /S /Luminosity /G ${holes} 0 R >>` : ''} >> /Ink << /ca ${num(d.inkA)} >>`;
+    // A transparent pattern is cut out of the background with a soft mask
+    const holes = d.bg && d.inkA === 0 ? (d.image ? 8 : 6) : 0;
+    const states = `/Bg << /ca 1${holes ? ` /SMask << /S /Luminosity /G ${holes} 0 R >>` : ''} >>`;
 
     const objects = [];
     const add = (dict, data) => objects.push({ dict, data });
@@ -1832,7 +1789,7 @@
     }
     for (const [key, { color, alpha }] of [['c', COLORS.qr], ['b', COLORS.bg]]) {
       if (cfg[color] === DEFAULTS[color] && cfg[alpha] === DEFAULTS[alpha]) continue;
-      p.set(key, cfg[color].slice(1) + (cfg[alpha] < 1 ? alphaHex(cfg[alpha]) : ''));
+      p.set(key, cfg[color].slice(1) + (cfg[alpha] === 0 ? '00' : ''));
     }
     return p.toString();
   }
@@ -1844,8 +1801,9 @@
     for (const key in HASH_KEYS) if (p.has(key)) raw[HASH_KEYS[key]] = p.get(key);
     if (!Object.keys(raw).length) return null;
     for (const s of Object.values(COLORS)) {
-      const color = raw[s.color] && parseHex(raw[s.color]);
-      if (color) [raw[s.color], raw[s.alpha]] = [color.hex, color.alpha];
+      // Eight digits: 00 at the end is transparent, older links also have partial opacity there
+      const [, hex, end] = /^#?([0-9A-F]{6})([0-9A-F]{2})?$/i.exec(raw[s.color] || '') || [];
+      if (hex) [raw[s.color], raw[s.alpha]] = ['#' + hex, end === '00' ? 0 : 1];
     }
     if (raw.transparent !== undefined) raw.transparent = raw.transparent === '1';
     if (raw.btext === '1' || raw.btext === '0') raw.btext = raw.btext === '1'; // older links
