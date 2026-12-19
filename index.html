@@ -7,12 +7,19 @@
   <title>QR &amp; Barcode Projector</title>
   <meta name="description" content="Free QR code and barcode generator: SVG / PNG / JPG / EPS / PDF with style options" />
   <meta name="theme-color" content="#121213" />
-  <link rel="icon" href="other/fav.png" type="image/png" />
-  <link rel="apple-touch-icon" href="other/fav.png" />
+  <link rel="icon" href="other/fav.png" type="image/png" sizes="48x48" />
+  <link rel="icon" href="other/icon.svg" type="image/svg+xml" sizes="any" />
+  <link rel="apple-touch-icon" href="other/icon-180.png" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="QR &amp; Barcode Projector" />
   <meta property="og:description" content="Fully free QR code and barcode generator. No ads, no login. SVG / PNG / JPG / EPS / PDF with style options." />
-  <meta name="twitter:card" content="summary" />
+  <!-- Social networks need full addresses: change them if the site moves -->
+  <meta property="og:url" content="https://lianksan.github.io/QR-Machine/" />
+  <meta property="og:image" content="https://lianksan.github.io/QR-Machine/other/preview.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Code Projector: settings on the left, a QR code projected on a wall on the right" />
+  <meta name="twitter:card" content="summary_large_image" />
   <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -47,7 +54,7 @@
           <h2 class="row-label" id="bformatTitle">Format</h2>
           <div class="row-body">
             <div id="bformatChips" role="radiogroup" aria-labelledby="bformatTitle">
-              <button type="button" data-bformat="code128" class="chip tile-text active" role="radio" aria-checked="true"><b>Code 128</b><small>Any text</small></button>
+              <button type="button" data-bformat="code128" class="chip tile-text active" role="radio" aria-checked="true"><b>Code 128</b><small>Latin text</small></button>
               <button type="button" data-bformat="gs1" class="chip tile-text" role="radio" aria-checked="false"><b>GS1-128</b><small>Logistics</small></button>
               <button type="button" data-bformat="code39" class="chip tile-text" role="radio" aria-checked="false"><b>Code 39</b><small>Industry</small></button>
               <button type="button" data-bformat="itf14" class="chip tile-text" role="radio" aria-checked="false"><b>ITF-14</b><small>Cartons</small></button>
@@ -86,9 +93,9 @@
               <button type="button" data-aspect="1:1" class="chip" role="radio" aria-checked="false">1:1</button>
               <button type="button" data-aspect="4:3" class="chip" role="radio" aria-checked="false">4:3</button>
               <button type="button" data-aspect="3:2" class="chip" role="radio" aria-checked="false">3:2</button>
-              <button type="button" data-aspect="16:9" class="chip" role="radio" aria-checked="false">16:9</button>
               <button type="button" data-aspect="2:1" class="chip" role="radio" aria-checked="false">2:1</button>
               <button type="button" data-aspect="3:1" class="chip" role="radio" aria-checked="false">3:1</button>
+              <button type="button" data-aspect="4:1" class="chip" role="radio" aria-checked="false">4:1</button>
             </div>
           </div>
         </section>
@@ -98,7 +105,7 @@
           <h2 class="row-label" id="numbersTitle">Caption</h2>
           <div class="row-body">
             <div class="seg" id="textToggle" role="radiogroup" aria-labelledby="numbersTitle">
-              <button type="button" data-btext="no" class="chip" role="radio" aria-checked="false">No</button>
+              <button type="button" data-btext="no" class="chip" role="radio" aria-checked="false" aria-label="No caption">-</button>
               <button type="button" data-btext="s" class="chip" role="radio" aria-checked="false" aria-label="Small">S</button>
               <button type="button" data-btext="m" class="chip active" role="radio" aria-checked="true" aria-label="Medium">M</button>
               <button type="button" data-btext="l" class="chip" role="radio" aria-checked="false" aria-label="Large">L</button>
@@ -244,8 +251,7 @@
         <div class="buttons">
           <button class="download-btn" id="dlBtn" disabled>
             <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M2 18H18M10 13V1M10 13L15 8M10 13L5 8" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
-            <span id="dlLabel">Download</span>
-            <small id="dlSub" hidden></small>
+            <span>Download</span>
           </button>
           <button type="button" class="copy-btn" id="copyBtn" disabled>
             <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="2.5"><rect x="2" y="6" width="12" height="12"/><path d="M6 6V2H18V14H14"/></g></svg>
@@ -286,7 +292,5 @@
   <script src="vendor/qrcode.js"></script>
   <script src="vendor/jsbarcode.min.js"></script>
   <script src="script.js"></script>
-  <!-- Panel for tuning the projector. Not a part of the site: remove this line and tune.js -->
-  <script src="tune.js"></script>
 </body>
 </html>

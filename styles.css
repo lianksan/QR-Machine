@@ -23,7 +23,7 @@
   --bg: #121213;
   --panel: #252525;
   --text: #fff;
-  --muted: #999; /* captions */
+  --muted: #777; /* captions */
   --control: #bbb; /* icons and texts of the buttons, hover outlines */
   --accent: #fff;
   --checker: repeating-conic-gradient(#333 0 25%, #111 0 50%) 0 0 / 8px 8px;
@@ -108,13 +108,6 @@ button:disabled {
     position: relative;
     z-index: 1;
   }
-
-  /* What is already picked */
-  .tile.active:hover,
-  .chip.active:not(:disabled):hover,
-  .mode-label[aria-pressed="true"]:hover {
-    outline-color: var(--accent);
-  }
 }
 
 .tile.active,
@@ -191,7 +184,7 @@ main {
   padding: 0 16px;
   display: flex;
   flex-direction: column;
-  gap: 48px;
+  gap: 50px;
 }
 
 h1,
@@ -268,7 +261,7 @@ p {
 
 .row-label {
   padding-top: 12px;
-  line-height: 19px;
+  line-height: 20px;
   width: 72px;
   flex-shrink: 0;
   font-size: 16px;
@@ -570,7 +563,7 @@ main[data-mode="bar"] .field::after {
 
 .color-caption {
   position: absolute;
-  top: 8px;
+  top: 7.5px;
   left: 16px;
   z-index: 1;
   font-size: 14px;
@@ -584,12 +577,12 @@ main[data-mode="bar"] .field::after {
   inset: 0;
   width: 100%;
   height: 100%;
-  padding: 29px 6px 8px 16px;
+  padding: 28.5px 6px 7.5px 16px;
   border: 0;
   background: none;
   font-size: 16px;
   font-weight: 500;
-  line-height: 19px;
+  line-height: 20px;
 }
 
 .hex-input::placeholder {
@@ -692,7 +685,7 @@ main[data-mode="bar"] .field::after {
 
 #marginChips .chip {
   width: 44px;
-  height: 43px;
+  height: 44px;
   padding: 0;
 }
 
@@ -701,7 +694,7 @@ main[data-mode="bar"] .field::after {
 }
 
 #textToggle .chip {
-  height: 43px;
+  height: 44px;
   min-width: 0;
   padding: 0 12px;
 }
@@ -793,7 +786,7 @@ main[data-mode="bar"] .field::after {
 }
 
 .seg .chip {
-  height: 43px;
+  height: 44px;
   padding: 0 12px;
   min-width: 52px;
 }
@@ -849,6 +842,11 @@ main[data-mode="bar"] .field::after {
 .download-btn,
 .copy-btn {
   background: var(--accent);
+}
+
+/* Nothing to export: as dim as the whole block without a text */
+.export:not(.disabled-content) .buttons button:disabled {
+  opacity: 0.1;
 }
 
 /* After copying: a check mark, the button keeps its width */
@@ -945,7 +943,7 @@ main[data-mode="bar"] .field::after {
   --lamp: 1; /* flicker of all the light, set by script.js */
   --picture: 1; /* stronger flicker of the picture while the code changes */
 
-  /* Layers: opacity, blur (px for a code 400px wide) and blend mode. tune.js changes them live */
+  /* Layers: opacity, blur (px for a code 400px wide) and blend mode */
   --dusk: 0.6;
   --beam-display: block;
   --beam-opacity: 0.5;
@@ -1063,24 +1061,31 @@ main[data-mode="bar"] .field::after {
   opacity: calc(var(--beam-2-opacity) * var(--lamp));
 }
 
+/* The mask cuts everything at the edge of the box, so the box has room for the whole blur around
+   the beam: without it the glow ends with a straight line */
 .beam::before,
 .beam::after {
+  --room: calc(3 * var(--blur));
+  --from: calc(var(--room) + 0.375 * var(--height));
+  --to: calc(var(--room) + 1.375 * var(--height));
   content: "";
   position: absolute;
-  inset: 0;
-  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-120 -120 560 560' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23fff'/%3E%3C/linearGradient%3E%3Cpath d='M0 0H320L238 320H82z' fill='url(%23g)'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+  inset: calc(-1 * var(--room));
+  padding: var(--room);
+  filter: blur(var(--blur));
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-120 -120 560 560' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23fff'/%3E%3C/linearGradient%3E%3Cpath d='M0 0H320L238 320H82z' fill='url(%23g)'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat content-box;
 }
 
 .beam::before {
-  filter: blur(calc(var(--side) * var(--beam-blur-top) / 400));
-  -webkit-mask: linear-gradient(#000 21.4%, transparent 78.6%);
-  mask: linear-gradient(#000 21.4%, transparent 78.6%);
+  --blur: calc(var(--side) * var(--beam-blur-top) / 400);
+  -webkit-mask: linear-gradient(#000 var(--from), transparent var(--to));
+  mask: linear-gradient(#000 var(--from), transparent var(--to));
 }
 
 .beam::after {
-  filter: blur(calc(var(--side) * var(--beam-blur-bottom) / 400));
-  -webkit-mask: linear-gradient(transparent 21.4%, #000 78.6%);
-  mask: linear-gradient(transparent 21.4%, #000 78.6%);
+  --blur: calc(var(--side) * var(--beam-blur-bottom) / 400);
+  -webkit-mask: linear-gradient(transparent var(--from), #000 var(--to));
+  mask: linear-gradient(transparent var(--from), #000 var(--to));
 }
 
 /* Specks of dust in the beam. --x, --y, --d (size) and --o (opacity) are in index.html, for a code
@@ -1238,8 +1243,14 @@ main[data-mode="bar"] .field::after {
     padding: 60px var(--pad);
   }
 
-  .field {
+  .field,
+  #barNote {
     max-width: 400px;
+  }
+
+  /* As wide as the field and the formats above */
+  main[data-mode="bar"] .color-card {
+    flex-basis: 178px;
   }
 
   /* Takes all the free space and stays in the window */

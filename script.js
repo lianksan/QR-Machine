@@ -4,8 +4,6 @@
   const dataEl = $('#data');
   const dlBtn = $('#dlBtn');
   const dlSplit = $('#dlSplit');
-  const dlLabel = $('#dlLabel');
-  const dlSub = $('#dlSub');
   const copyBtn = $('#copyBtn');
   const colorEl = $('#color');
   const colorHexEl = $('#colorHex');
@@ -45,8 +43,8 @@
   const MODES = ['qr', 'bar'];
   // digits: length of a number with its check digit; max: the most characters the field takes
   const BFORMATS = {
-    code128: { name: 'Code 128', lib: 'CODE128', max: 80, sample: 'Text or number', hint: 'Letters, digits and basic symbols' },
-    gs1: { name: 'GS1-128', lib: 'CODE128', max: 48, sample: '(01)09501101530003(10)A1', hint: 'Digits, letters and brackets' },
+    code128: { name: 'Code 128', lib: 'CODE128', max: 80, sample: 'Text or number', hint: 'Latin letters, digits and basic symbols' },
+    gs1: { name: 'GS1-128', lib: 'CODE128', max: 48, sample: '(01)09501101530003(10)A1', hint: 'Latin letters, digits and brackets' },
     code39: { name: 'Code 39', lib: 'CODE39', max: 40, sample: 'ABC-123', hint: 'ABC, 123, -.$/+% and space' },
     itf14: { name: 'ITF-14', lib: 'ITF14', digits: 14, max: 14, sample: '0950110153000' },
     ean13: { name: 'EAN-13', lib: 'EAN13', digits: 13, max: 13, sample: '590123412345' },
@@ -55,7 +53,7 @@
     upce: { name: 'UPC-E', lib: 'UPCE', max: 12, sample: '425261' },
   };
   // Width to height of the whole barcode picture
-  const ASPECTS = ['1:1', '4:3', '3:2', '16:9', '2:1', '3:1'];
+  const ASPECTS = ['1:1', '4:3', '3:2', '2:1', '3:1', '4:1'];
   // Margin choices differ per mode: QR counts modules, a barcode needs a wider quiet zone
   const MARGINS = [0, 1, 2, 3, 4];
   const BMARGINS = [0, 5, 10, 20];
@@ -88,6 +86,7 @@
   let lastUrl = null;
   let lastFmt = null;
   let generateTimeout = null;
+  let ready = false; // the file is made from what is on the page now
   let job = 0; // number of the latest generation; older ones drop their file
   let statusTimeout = null;
   let copiedTimeout = null;
@@ -102,16 +101,18 @@
     return val;
   }
 
+  // A dimmed block also takes no focus
+  function dim(el, on, cls = 'disabled-content') {
+    el.classList.toggle(cls, on);
+    el.inert = on;
+  }
+
   function selectChip(group, btn) {
     group.querySelectorAll('button').forEach((b) => {
       const on = b === btn;
       b.classList.toggle('active', on);
       b.setAttribute(b.hasAttribute('aria-checked') ? 'aria-checked' : 'aria-selected', String(on));
     });
-  }
-
-  function clearChips(group) {
-    selectChip(group, null);
   }
 
   function flash(msg, quiet = false) {
@@ -204,6 +205,13 @@
     return null;
   }
 
+  // Short colors: A is AAAAAA, AB is ABABAB, AB3 is AABB33, a fourth digit is the opacity
+  function expandHex(val) {
+    const short = val.trim().replace('#', '');
+    if (!/^[0-9A-F]{1,4}$/i.test(short)) return null;
+    return parseHex(short.length < 3 ? short.repeat(6 / short.length) : short.replace(/./g, '$&$&'));
+  }
+
   // With the alpha attribute Safari gives "color(srgb 1 0.5 0 / 0)", other browsers "#ff8000".
   // Without it a transparent color would come as black.
   function parsePicked(value) {
@@ -243,14 +251,24 @@
       setColor(side, typed.hex, typed.alpha, { text: false });
       generateQR();
     });
-    s.field.addEventListener('blur', () => { s.field.value = colorText(cfg[s.color], cfg[s.alpha]); });
+    // Leaving the field or Enter: a short color is completed, anything else goes back to the last good one
+    const finish = () => {
+      const typed = expandHex(s.field.value);
+      if (!typed) {
+        s.field.value = colorText(cfg[s.color], cfg[s.alpha]);
+        return;
+      }
+      setColor(side, typed.hex, typed.alpha);
+      generateQR();
+    };
+    s.field.addEventListener('blur', finish);
+    s.field.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(); });
   }
 
   $('#swapColors').addEventListener('click', () => {
     const { qrColor, qrAlpha, bgColor, bgAlpha } = cfg;
     setColor('qr', bgColor, bgAlpha);
     setColor('bg', qrColor, qrAlpha);
-    saveSettings();
     generateQR();
   });
 
@@ -295,25 +313,34 @@
     return !lost;
   }
 
-  // ---------- Option controls ----------
-  function updateDownloadLabel() {
-    dlLabel.textContent = 'Download';
-    dlSub.textContent = '';
-  }
+  // ---------- Keyboard ----------
+  // Safari skips buttons and links on Tab unless they have a tabindex of their own.
+  // Dimmed blocks are inert, see dim(), so the focus never gets there
+  document.querySelectorAll('button, a[href], input:not([hidden]), textarea').forEach((el) => { el.tabIndex = 0; });
 
+  // Arrows move the focus inside a group of buttons, Enter or Space picks
+  mainEl.addEventListener('keydown', (e) => {
+    const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1, Home: -Infinity, End: Infinity }[e.key];
+    const group = e.target.closest('[role="radiogroup"], [role="tablist"], .mode-row');
+    if (!step || !group || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
+    e.preventDefault();
+    const list = [...group.querySelectorAll('button')];
+    const now = list.indexOf(e.target.closest('button'));
+    const inRow = list.filter((b) => b.offsetTop === list[0].offsetTop).length;
+    // With several rows up and down go to the button above or below
+    const far = inRow < list.length && /Up|Down/.test(e.key);
+    const next = far ? now + step * inRow : Math.max(0, Math.min(list.length - 1, now + step));
+    list[next]?.focus();
+  });
+
+  // ---------- Option controls ----------
   function applyFormat(ftype, resolution) {
     cfg.ftype = ftype;
     selectChip(typeChips, typeChips.querySelector(`button[data-type="${ftype}"]`));
-    if (VECTOR.includes(ftype)) {
-      resolutionChips.classList.add('disabled');
-      selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${cfg.resolution}"]`));
-    } else {
-      resolutionChips.classList.remove('disabled');
-      cfg.resolution = resolution;
-      selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${resolution}"]`));
-    }
+    if (!VECTOR.includes(ftype)) cfg.resolution = resolution;
+    dim(resolutionChips, VECTOR.includes(ftype), 'disabled');
+    selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${cfg.resolution}"]`));
     for (const el of [colorHexEl, bgColorHexEl]) el.title = ftype === 'jpg' ? 'JPG has no transparency: white or black is put under the color' : 'Empty is transparent, two more digits at the end set the opacity: #FF000080';
-    updateDownloadLabel();
   }
 
   // Push the whole config into the controls
@@ -355,9 +382,12 @@
       const b = document.createElement('button');
       b.type = 'button';
       b.className = 'chip';
+      b.tabIndex = 0;
       b.dataset.margin = String(v);
       b.setAttribute('role', 'radio');
-      b.textContent = String(v);
+      b.setAttribute('aria-checked', 'false');
+      b.textContent = v || '-';
+      if (!v) b.setAttribute('aria-label', 'No margin');
       marginChips.appendChild(b);
     });
     selectChip(marginChips, marginChips.querySelector(`button[data-margin="${activeMargin()}"]`));
@@ -405,16 +435,13 @@
     mainEl.dataset.mode = mode;
     modeBtns[0].setAttribute('aria-pressed', String(!bar));
     modeBtns[1].setAttribute('aria-pressed', String(bar));
-    // Transparent hint and download label depend on the mode too
     renderMarginChips();
-    updateDownloadLabel();
     fillContent();
   }
 
   function setMode(mode) {
     if (mode === cfg.mode) return;
     applyMode(mode);
-    saveSettings();
     generateQR();
   }
 
@@ -432,7 +459,6 @@
     if (!btn) return;
     selectChip(resolutionChips, btn);
     cfg.resolution = parseInt(btn.dataset.size, 10);
-    updateDownloadLabel();
     generateQR(false);
   });
 
@@ -798,7 +824,8 @@
   const MARKER_RADII = { square: [0, 0, 0], rounded: [2, 1, 0.8], circle: [3.5, 2.5, 1.5] };
 
   // Returns drawing primitives in pixel units, shared by the SVG and canvas renderers.
-  function buildShapes(qr, cell, off) {
+  // With `snap` the edges of squares and markers stand on whole pixels, so a module of 13.8px stays sharp
+  function buildShapes(qr, cell, off, snap = false) {
     const n = qr.getModuleCount();
     const zone = logoZone(n);
     const finders = [[0, 0], [0, n - 7], [n - 7, 0]]; // top-left corner of each 7x7 marker
@@ -811,14 +838,17 @@
 
     const shapes = [];
     const dots = styleOf() === 'dots';
+    const exact = (v) => off + v * cell;
+    const pixel = snap ? (v) => Math.round(exact(v)) : exact;
 
     // A run of `len` modules starting at (r, c), laid out along `axis`
     function emit(r, c, len, axis) {
       const horizontal = axis === 'h';
-      const x = off + c * cell;
-      const y = off + r * cell;
-      const w = horizontal ? len * cell : cell;
-      const h = horizontal ? cell : len * cell;
+      const at = dots ? exact : pixel;
+      const x = at(c);
+      const y = at(r);
+      const w = at(c + (horizontal ? len : 1)) - x;
+      const h = at(r + (horizontal ? 1 : len)) - y;
       if (dots && len === 1) shapes.push({ t: 'circle', cx: x + cell / 2, cy: y + cell / 2, r: cell / 2 });
       else shapes.push({ t: 'rect', x, y, w, h, rx: dots ? cell / 2 : 0 });
     }
@@ -851,14 +881,12 @@
     // Position markers are drawn as whole shapes: a ring and a filled center
     const [ro, ri, rc] = MARKER_RADII[cfg.markers];
     for (const [fr, fc] of finders) {
-      const x = off + fc * cell;
-      const y = off + fr * cell;
-      shapes.push({
-        t: 'path',
-        evenodd: true,
-        d: rrPath(x, y, 7 * cell, 7 * cell, ro * cell) + rrPath(x + cell, y + cell, 5 * cell, 5 * cell, ri * cell),
-      });
-      shapes.push({ t: 'path', d: rrPath(x + 2 * cell, y + 2 * cell, 3 * cell, 3 * cell, rc * cell) });
+      const box = (inset, radius) => {
+        const [x, y] = [pixel(fc + inset), pixel(fr + inset)];
+        return rrPath(x, y, pixel(fc + 7 - inset) - x, pixel(fr + 7 - inset) - y, radius * cell);
+      };
+      shapes.push({ t: 'path', evenodd: true, d: box(0, ro) + box(1, ri) });
+      shapes.push({ t: 'path', d: box(2, rc) });
     }
     return shapes;
   }
@@ -978,14 +1006,13 @@
   function renderQrCanvas(qr, targetSize, p) {
     const n = qr.getModuleCount();
     const quiet = cfg.margin;
-    const scale = Math.max(1, Math.floor(targetSize / (n + 2 * quiet)));
-    const size = scale * (n + 2 * quiet);
+    const cell = targetSize / (n + 2 * quiet);
     const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const off = scale * quiet;
+    c.width = targetSize;
+    c.height = targetSize;
+    const off = cell * quiet;
     const ctx = composeCanvas(c, p, (ctx) => {
-      for (const s of buildShapes(qr, scale, off)) {
+      for (const s of buildShapes(qr, cell, off, true)) {
         if (s.t === 'circle') {
           ctx.beginPath();
           ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
@@ -1009,7 +1036,7 @@
       }
     });
 
-    const box = logoBox(n, scale, off);
+    const box = logoBox(n, cell, off);
     if (box) ctx.drawImage(logo.img, box.x, box.y, box.w, box.h);
     return c;
   }
@@ -1117,6 +1144,22 @@
     return { ...r, cut: r.cut || lost };
   }
 
+  // The first GS1 field with a wrong length or date, in words. Only the common fields are known
+  function gs1Problem(text) {
+    for (const [, id, raw] of text.matchAll(/\((\d{2,4})\)([^(]*)/g)) {
+      const value = raw.trim();
+      const digits = /^1[1-35-7]$/.test(id) || /^3[1-6]\d\d$/.test(id) ? 6 : id === '20' ? 2 : /^41[0-7]$/.test(id) ? 13 : 0;
+      const date = /^1[1-35-7]$/.test(id);
+      if (digits && !(/^\d+$/.test(value) && value.length === digits)) return `(${id}) takes ${digits} digits${date ? ': YYMMDD' : ''}`;
+      if (date && !/^\d\d(0[1-9]|1[0-2])([0-2]\d|3[01])$/.test(value)) return `(${id}) takes a date: YYMMDD`;
+      if (/^(10|21)$/.test(id) && value.length > 20) return `(${id}) takes up to 20 characters`;
+    }
+    return '';
+  }
+
+  // Hair spaces around the slash
+  const countText = (used, max) => `${used}\u200a/\u200a${max}`;
+
   // The line under the barcode field: what the format takes, or what exactly is in the code
   function showBarNote() {
     const format = cfg.bformat;
@@ -1127,26 +1170,28 @@
     let alert = false;
     if (n) {
       note = format === 'upce' ? 'Digits only. First and last are added for you' : 'Digits only. Last is added for you';
-      count = `${digitsInput.value.length}/${n}`;
+      count = countText(digitsInput.value.length, n);
     } else {
       const text = barEl.value.trim();
       const fit = text ? fitBarcode(text, format) : null;
-      if (fit && fit.cut) [note, alert] = [`Only this part fits: ${fit.shown}`, true];
+      const problem = format === 'gs1' && gs1Problem(text);
+      if (problem) [note, alert] = [problem, true];
+      else if (fit && fit.cut) [note, alert] = [`Only this part fits: ${fit.shown}`, true];
       else if (fit && fit.shown !== text) note = `In the code: ${fit.shown}`;
       else note = hint;
       // GS1-128 counts what goes into the code: field codes and data, without the brackets
       const used = format === 'gs1' && text ? gs1Fields(text).code.replaceAll(FNC1, '').length : text.length;
-      count = `${used}/${max}`;
+      count = countText(used, max);
     }
     barNoteTextEl.textContent = note;
     barCountEl.textContent = count;
     barNoteEl.classList.toggle('cut', alert);
   }
 
-  // Under the QR field only the count: bytes, as the code holds them (a letter beyond Latin takes 2 or more)
+  // Under the QR field: what it takes and the count in bytes, as the code holds them (a letter beyond Latin takes 2 or more)
   function showQRNote() {
-    barNoteTextEl.textContent = '';
-    barCountEl.textContent = `${new TextEncoder().encode(dataEl.value.trim()).length}/${logo ? QR_MAX_LOGO : QR_MAX}`;
+    barNoteTextEl.textContent = 'Letters, digits and any symbols';
+    barCountEl.textContent = countText(new TextEncoder().encode(dataEl.value.trim()).length, logo ? QR_MAX_LOGO : QR_MAX);
     barNoteEl.classList.remove('cut');
   }
 
@@ -1173,25 +1218,26 @@
   // proportions; when that leaves the bars too low, it grows and the quiet zone gets wider
   const BAR_MIN_H = 15;
 
-  function barLayout(m) {
+  // `wide` asks for a wider picture: the extra goes to the quiet zone
+  function barLayout(m, wide = 0) {
     const [rw, rh] = cfg.aspect.split(':').map(Number);
     const ratio = rw / rh;
     const padV = Math.min(cfg.bmargin, 10);
     const textH = (CAPTIONS[cfg.btext] * 4) / 3;
     const minW = (padV * 2 + BAR_MIN_H + textH) * ratio;
     const quiet = Math.max(cfg.bmargin, Math.ceil((minW - m.modules) / 2));
-    const w = m.modules + 2 * quiet;
+    const w = Math.max(m.modules + 2 * quiet, wide);
     const h = w / ratio;
-    return { quiet, padV, barH: h - padV * 2 - textH, textH, w, h };
+    return { quiet: (w - m.modules) / 2, padV, barH: h - padV * 2 - textH, textH, w, h };
   }
 
   // Bars as rectangles and text items, in pixel units for the given module size
-  function barShapes(m, cell) {
-    const L = barLayout(m);
+  function barShapes(m, cell, wide) {
+    const L = barLayout(m, wide);
     const size = CAPTIONS[cfg.btext];
     const rects = [];
     const texts = [];
-    let x = L.quiet;
+    let x = Math.round(L.quiet * cell) / cell;
     m.segs.forEach((g) => {
       let i = 0;
       while (i < g.bits.length) {
@@ -1247,11 +1293,14 @@
   }
 
   function renderBarCanvas(m, targetSize, p) {
-    const L = barLayout(m);
-    const cell = Math.max(1, Math.floor(targetSize / L.w));
-    const { rects, texts, fontSize } = barShapes(m, cell);
+    // A bar is a whole number of pixels. A long code needs at least a pixel for each module, so it
+    // takes the next size when the chosen one is too small
+    const { w } = barLayout(m);
+    const width = SIZES.find((size) => size >= targetSize && size >= w) || targetSize;
+    const cell = Math.max(1, Math.floor(width / w));
+    const { L, rects, texts, fontSize } = barShapes(m, cell, width / cell);
     const c = document.createElement('canvas');
-    c.width = L.w * cell;
+    c.width = width;
     c.height = Math.round(L.h * cell);
     composeCanvas(c, p, (ctx) => {
       rects.forEach((r) => ctx.fillRect(r.x, r.y, r.w, Math.round(r.h)));
@@ -1266,14 +1315,9 @@
   const renderSVG = (m, p) => (m.kind === 'bar' ? renderBarSVG(m, p) : renderQrSVG(m, p));
   const renderCanvas = (m, size, p) => (m.kind === 'bar' ? renderBarCanvas(m, size, p) : renderQrCanvas(m, size, p));
 
-  async function toBlobUrl(canvas, mime) {
-    return new Promise((resolve) => {
-      if (canvas.toBlob) {
-        canvas.toBlob((b) => resolve(URL.createObjectURL(b)), mime, 0.92);
-      } else {
-        const dataUrl = canvas.toDataURL(mime, 0.92);
-        fetch(dataUrl).then((r) => r.blob()).then((b) => resolve(URL.createObjectURL(b)));
-      }
+  function canvasBlob(canvas, mime) {
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('no blob'))), mime, 0.92);
     });
   }
 
@@ -1507,35 +1551,29 @@
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const rand = (min, max) => min + Math.random() * (max - min);
 
-  // All the numbers of the motion; tune.js changes them live. Pairs are random limits, times are in ms,
+  // All the numbers of the motion. Pairs are random limits, times are in ms,
   // brightness is a part of the normal one
   const motion = {
-    idle: { on: true, dark: [0.9, 1], darkMs: [20, 40], gapMs: [20, 40], pauseMs: [0, 0], series: 10 },
-    change: { on: true, dark: [0.5, 0.7], bright: [0.8, 1], darkMs: [40, 80], gapMs: [20, 100], series: [1, 3], drawMs: 150 },
-    dust: { on: true, count: 25, speed: 0.2, moveX: 50, moveY: 100, size: 0.7, sizeVar: 1, opacity: 0.5, opacityVar: 0.3, blur: 1, blurVar: 0.8 },
+    idle: { dark: [0.9, 1], darkMs: [20, 40], gapMs: [20, 40], pauseMs: [0, 0], series: 10 },
+    change: { dark: [0.5, 0.7], bright: [0.8, 1], darkMs: [40, 80], gapMs: [20, 100], series: [1, 3], drawMs: 150 },
+    dust: { count: 25, speed: 0.2, moveX: 50, moveY: 100, size: 0.7, sizeVar: 1, opacity: 0.5, opacityVar: 0.3, blur: 1, blurVar: 0.8 },
   };
 
-  // Idle: now and then a short burst of small dips of the whole light, always in steps
+  // The light and the dust move only while the scene can be seen
+  let live = false;
+
+  // Idle: short bursts of small dips of the whole light, always in steps
   let dips = 0;
   let idleTimer = null;
   function idleFlicker() {
     const p = motion.idle;
-    let wait;
-    if (!p.on || reducedMotion.matches) {
-      stageEl.style.setProperty('--lamp', 1);
-      dips = 0;
-      wait = 200;
-    } else if (dips > 0) {
+    let wait = 0;
+    if (dips > 0) {
       const dark = dips % 2 === 0;
       stageEl.style.setProperty('--lamp', dark ? rand(...p.dark).toFixed(3) : 1);
       dips--;
-      wait = dark ? rand(...p.darkMs) : rand(...p.gapMs);
-      if (!dips) wait = rand(...p.pauseMs);
-    } else {
-      dips = 2 * Math.ceil(rand(0, p.series));
-      wait = 0;
-    }
-    clearTimeout(idleTimer);
+      wait = rand(...(!dips ? p.pauseMs : dark ? p.darkMs : p.gapMs));
+    } else dips = 2 * Math.ceil(rand(0, p.series));
     idleTimer = setTimeout(idleFlicker, wait);
   }
 
@@ -1545,7 +1583,7 @@
   let switchDips = 0;
   function startSwitching() {
     const p = motion.change;
-    if (!p.on || reducedMotion.matches) return;
+    if (!live) return;
     const [min, max] = [...p.series].sort((a, b) => a - b);
     switchDips = Math.floor(rand(min, max + 1));
     if (switchTimer) return;
@@ -1594,48 +1632,51 @@
     }
   }
 
+  countSpecks(motion.dust.count);
+
   let dustFrame = null;
   let dustTime = 0;
   let dustLast = null;
 
   function moveDust(now) {
+    dustFrame = requestAnimationFrame(moveDust);
+    if (dustLast !== null && now - dustLast < 30) return; // slow specks need no more than 30 frames
     const p = motion.dust;
-    // Own clock: a new speed does not make the specks jump
     dustTime += (Math.min(100, now - (dustLast ?? now)) / 1000) * p.speed;
     dustLast = now;
-    dustEl.hidden = !p.on;
-    if (p.on) {
-      countSpecks(p.count);
-      const t = dustTime;
-      const unit = dustEl.clientWidth / 320; // 1px of a code 400px wide
-      for (const s of specks) {
-        s.el.style.transform = `translate(${(s.x(t) * p.moveX * unit).toFixed(2)}px, ${(s.y(t) * p.moveY * unit).toFixed(2)}px) scale(${(p.size * 2 ** (p.sizeVar * s.size(t))).toFixed(3)})`;
-        s.el.style.opacity = Math.max(0, Math.min(1, s.opacity * p.opacity * (1 + p.opacityVar * s.fade(t)))).toFixed(3);
-        s.el.style.filter = `blur(${Math.max(0, p.blur * (1 + p.blurVar * s.blur(t)) * unit).toFixed(2)}px)`;
-      }
+    const t = dustTime;
+    const unit = dustEl.clientWidth / 320; // 1px of a code 400px wide
+    for (const s of specks) {
+      s.el.style.transform = `translate(${(s.x(t) * p.moveX * unit).toFixed(2)}px, ${(s.y(t) * p.moveY * unit).toFixed(2)}px) scale(${(p.size * 2 ** (p.sizeVar * s.size(t))).toFixed(3)})`;
+      s.el.style.opacity = Math.max(0, Math.min(1, s.opacity * p.opacity * (1 + p.opacityVar * s.fade(t)))).toFixed(3);
+      // Blur is the costly part: it is drawn again only after a step that can be seen
+      const blur = Math.max(0, p.blur * (1 + p.blurVar * s.blur(t)) * unit).toFixed(1);
+      if (blur !== s.blurred) s.el.style.filter = `blur(${s.blurred = blur}px)`;
     }
-    dustFrame = requestAnimationFrame(moveDust);
   }
 
-  // Only while the scene is on the screen
-  new IntersectionObserver(([entry]) => {
+  let onScreen = false;
+  function updateLive() {
+    const on = onScreen && !document.hidden && !reducedMotion.matches;
+    if (on === live) return;
+    live = on;
+    if (on) {
+      idleFlicker();
+      dustFrame = requestAnimationFrame(moveDust);
+      return;
+    }
+    clearTimeout(idleTimer);
+    dips = 0;
+    stageEl.style.setProperty('--lamp', 1);
     cancelAnimationFrame(dustFrame);
     dustLast = null;
-    if (entry.isIntersecting && !reducedMotion.matches) dustFrame = requestAnimationFrame(moveDust);
+  }
+  new IntersectionObserver((entries) => {
+    onScreen = entries[entries.length - 1].isIntersecting;
+    updateLive();
   }).observe(stageEl);
-  idleFlicker();
-
-  // For tune.js
-  window.projector = {
-    motion,
-    stage: stageEl,
-    // New settings at once, without waiting for the end of the pause
-    restartIdle() {
-      dips = 0;
-      idleFlicker();
-    },
-    playChange: startSwitching,
-  };
+  document.addEventListener('visibilitychange', updateLive);
+  reducedMotion.addEventListener('change', updateLive);
 
   // ---------- Generation ----------
   function revoke() {
@@ -1654,7 +1695,11 @@
   function generateQR(redraw = true) {
     const id = ++job;
     const text = contentText();
-    const main = mainEl;
+    const rows = mainEl.querySelectorAll('.row');
+    // Until the new file is made the buttons do nothing, but look the same
+    ready = false;
+    if (started) saveSettings();
+    updateLink();
     if (cfg.mode === 'bar') showBarNote();
     else showQRNote();
 
@@ -1665,18 +1710,14 @@
       setActionsEnabled(false);
       clearTimeout(generateTimeout);
       showCode(null);
-      main.querySelectorAll('.row').forEach((section) => {
-        // The barcode format can be picked before there is a text
-        if (!section.contains(contentTag) && section.id !== 'bformatRow') {
-          section.classList.add('disabled-content');
-        }
-      });
-      dlSplit.classList.add('disabled-content');
+      // The barcode format can be picked before there is a text
+      rows.forEach((row) => dim(row, !row.contains(contentTag) && row.id !== 'bformatRow'));
+      dim(dlSplit, true);
       return;
     }
 
-    main.querySelectorAll('.row').forEach((section) => section.classList.remove('disabled-content'));
-    dlSplit.classList.remove('disabled-content');
+    rows.forEach((row) => dim(row, false));
+    dim(dlSplit, false);
 
     const colorsFine = checkColors();
 
@@ -1688,10 +1729,10 @@
     }
 
     clearTimeout(generateTimeout);
+    setActionsEnabled(colorsFine);
     if (redraw) startSwitching();
     generateTimeout = setTimeout(async () => {
       revoke();
-      setActionsEnabled(false);
 
       let qr;
       try {
@@ -1699,6 +1740,7 @@
       } catch (err) {
         // Keep the last valid preview, but dim it and block export
         lastQR = null;
+        setActionsEnabled(false);
         showTag(contentTag, err && err.plain ? err.message : 'Symbols limit reached');
         screenEl.classList.add('stale');
         return;
@@ -1714,25 +1756,22 @@
       const paint = paintFor(cfg.ftype);
       if (!colorsFine) return;
 
-      const svg = renderSVG(qr, paint);
       const fmt = cfg.ftype;
-      let url;
-      if (fmt === 'svg') {
-        url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
-      } else if (VECTOR.includes(fmt)) {
-        const drawing = vectorDrawing(qr, paint);
-        url = URL.createObjectURL(await (fmt === 'pdf' ? toPDF(drawing) : toEPS(drawing)));
-      } else {
-        url = await toBlobUrl(renderCanvas(qr, cfg.resolution, paint), fmt === 'jpg' ? 'image/jpeg' : 'image/png');
-      }
-      if (id !== job) {
-        URL.revokeObjectURL(url);
+      let blob;
+      try {
+        if (fmt === 'svg') blob = new Blob([new XMLSerializer().serializeToString(renderSVG(qr, paint))], { type: 'image/svg+xml' });
+        else if (VECTOR.includes(fmt)) blob = await (fmt === 'pdf' ? toPDF : toEPS)(vectorDrawing(qr, paint));
+        else blob = await canvasBlob(renderCanvas(qr, cfg.resolution, paint), fmt === 'jpg' ? 'image/jpeg' : 'image/png');
+      } catch (err) {
+        if (id !== job) return;
+        setActionsEnabled(false);
+        flash('The file could not be made');
         return;
       }
-      lastUrl = url;
+      if (id !== job) return;
+      lastUrl = URL.createObjectURL(blob);
       lastFmt = fmt;
-
-      setActionsEnabled(true);
+      ready = true;
     }, motion.change.drawMs);
   }
 
@@ -1749,7 +1788,7 @@
   }
 
   dlBtn.addEventListener('click', () => {
-    if (!lastUrl) return;
+    if (!ready) return;
     const a = document.createElement('a');
     a.href = lastUrl;
     a.download = `${fileSlug(contentText())}.${lastFmt}`;
@@ -1762,15 +1801,10 @@
   if (!canCopyImage) copyBtn.classList.add('hidden');
 
   copyBtn.addEventListener('click', async () => {
-    if (!lastQR) return;
+    if (!ready) return;
     const qr = lastQR;
     const size = VECTOR.includes(cfg.ftype) ? 1024 : cfg.resolution;
-    const blobPromise = new Promise((resolve, reject) => {
-      renderCanvas(qr, size, paintFor('png')).toBlob(
-        (b) => (b ? resolve(b) : reject(new Error('no blob'))),
-        'image/png'
-      );
-    });
+    const blobPromise = canvasBlob(renderCanvas(qr, size, paintFor('png')), 'image/png');
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'image/png': blobPromise })]);
       flash('Image copied', true);
@@ -1782,43 +1816,66 @@
     }
   });
 
+  // The address of the page always holds the code: its text and the settings that differ from the
+  // default ones, only those of the current mode and format.
   // k (connect) and t (transparent background) are only read, for older links
   const HASH_KEYS = { d: 'text', s: 'pattern', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', e: 'markers', t: 'transparent', a: 'mode', g: 'bformat', q: 'bmargin', n: 'btext', h: 'aspect' };
+  const MODE_KEYS = { qr: ['s', 'e', 'm'], bar: ['g', 'h', 'n', 'q'] };
 
   function stateToHash() {
     const p = new URLSearchParams();
-    p.set('d', contentText());
-    p.set('s', cfg.pattern);
-    p.set('c', cfg.qrColor.slice(1) + (cfg.qrAlpha < 1 ? alphaHex(cfg.qrAlpha) : ''));
-    p.set('b', cfg.bgColor.slice(1) + (cfg.bgAlpha < 1 ? alphaHex(cfg.bgAlpha) : ''));
-    p.set('f', cfg.ftype);
-    p.set('r', String(cfg.resolution));
-    p.set('m', String(cfg.margin));
-    p.set('e', cfg.markers);
-    p.set('a', cfg.mode);
-    p.set('g', cfg.bformat);
-    p.set('q', String(cfg.bmargin));
-    p.set('n', cfg.btext);
-    p.set('h', cfg.aspect);
+    const text = cfg.mode === 'bar' ? carryContent() : qrText;
+    if (text) p.set('d', text);
+    for (const key of ['a', ...MODE_KEYS[cfg.mode], 'f', ...(VECTOR.includes(cfg.ftype) ? [] : ['r'])]) {
+      const name = HASH_KEYS[key];
+      if (cfg[name] !== DEFAULTS[name]) p.set(key, cfg[name]);
+    }
+    for (const [key, { color, alpha }] of [['c', COLORS.qr], ['b', COLORS.bg]]) {
+      if (cfg[color] === DEFAULTS[color] && cfg[alpha] === DEFAULTS[alpha]) continue;
+      p.set(key, cfg[color].slice(1) + (cfg[alpha] < 1 ? alphaHex(cfg[alpha]) : ''));
+    }
     return p.toString();
   }
 
+  // What the link leaves out is default; the other mode keeps the settings saved here
   function hashToState(hash) {
     const p = new URLSearchParams(hash.replace(/^#/, ''));
-    if (!p.has('d')) return null;
     const raw = {};
     for (const key in HASH_KEYS) if (p.has(key)) raw[HASH_KEYS[key]] = p.get(key);
+    if (!Object.keys(raw).length) return null;
     for (const s of Object.values(COLORS)) {
       const color = raw[s.color] && parseHex(raw[s.color]);
       if (color) [raw[s.color], raw[s.alpha]] = [color.hex, color.alpha];
     }
     if (raw.transparent !== undefined) raw.transparent = raw.transparent === '1';
     if (raw.btext === '1' || raw.btext === '0') raw.btext = raw.btext === '1'; // older links
-    return { text: raw.text || '', settings: sanitize(raw) };
+    const given = sanitize(raw);
+    const settings = { ...DEFAULTS, ...given };
+    const other = MODE_KEYS[settings.mode === 'bar' ? 'qr' : 'bar'];
+    for (const key of VECTOR.includes(settings.ftype) ? [...other, 'r'] : other) {
+      if (!(HASH_KEYS[key] in given)) delete settings[HASH_KEYS[key]];
+    }
+    return { text: raw.text || '', settings };
   }
+
+  // With a pause: Safari takes only 100 changes of the address in 30 seconds
+  let linkTimer = null;
+  function updateLink() {
+    clearTimeout(linkTimer);
+    linkTimer = setTimeout(() => {
+      const hash = stateToHash();
+      try {
+        history.replaceState(null, '', hash ? `#${hash}` : location.pathname + location.search);
+      } catch (e) { /* the address stays as it was */ }
+    }, 400);
+  }
+  // Another link pasted into the same tab
+  window.addEventListener('hashchange', () => location.reload());
 
   // ---------- Persistence ----------
   const LS_SETTINGS = 'qrm.settings';
+  const LS_QR_TEXT = 'qrm.qrText';
+  let started = false; // opening a link alone does not replace what is saved
 
   function lsGet(key, fallback) {
     try {
@@ -1835,16 +1892,11 @@
     } catch (e) { /* storage unavailable or full */ }
   }
 
+  // Every change goes through generateQR(), and it calls this
   function saveSettings() {
     lsSet(LS_SETTINGS, snapshot());
+    lsSet(LS_QR_TEXT, qrText);
   }
-
-  // Save settings whenever a control changes
-  [styleTabs, markerChips, marginChips, bformatChips, textToggle, aspectChips, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl].forEach((el) => {
-    el.addEventListener('click', () => setTimeout(saveSettings, 0));
-    el.addEventListener('input', () => setTimeout(saveSettings, 0));
-    el.addEventListener('change', () => setTimeout(saveSettings, 0));
-  });
 
   // ---------- Init ----------
   Object.assign(cfg, sanitize(lsGet(LS_SETTINGS, {})));
@@ -1855,15 +1907,19 @@
     if (typeof t !== 'string' || !t) continue;
     barTexts[format] = isNumber(format) ? t.replace(/[^\d ]/g, '').slice(0, BFORMATS[format].max) : limitContent(t, format);
   }
+  const savedText = lsGet(LS_QR_TEXT, '');
+  if (typeof savedText === 'string') qrText = limitContent(savedText, null);
   const fromHash = hashToState(location.hash);
   if (fromHash) {
     Object.assign(cfg, fromHash.settings);
-    if (cfg.mode === 'qr') dataEl.value = qrText = limitContent(fromHash.text, null);
+    if (cfg.mode === 'qr') qrText = limitContent(fromHash.text, null);
     else barTexts[cfg.bformat] = limitContent(fromHash.text, cfg.bformat);
   }
+  dataEl.value = qrText;
   syncUI();
   updateLogoUI();
   generateQR();
+  started = true;
   // Ready to type; on a touch screen this would open the keyboard
   if (!contentText() && matchMedia('(hover: hover)').matches) {
     const first = cfg.mode === 'qr' ? dataEl : cellCount(cfg.bformat) ? digitsInput : barEl;
