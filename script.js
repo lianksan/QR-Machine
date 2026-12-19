@@ -20,14 +20,18 @@
   const modeBtns = [$('#modeQr'), $('#modeBar')];
   const bformatChips = $('#bformatChips');
   const textToggle = $('#textToggle');
-  const bgCard = bgColorEl.closest('.color-card');
+  const aspectChips = $('#aspectChips');
+  const barNoteEl = $('#barNote');
+  const barNoteTextEl = $('#barNoteText');
+  const barCountEl = $('#barCount');
   const logoInput = $('#logoInput');
   const logoBtn = $('#logoBtn');
   const logoRemove = $('#logoRemove');
   const logoCard = $('#logoCard');
   const logoName = $('#logoName');
   const logoPreview = $('#logoPreview');
-  const errorEl = $('#qrError');
+  const contentTag = $('#contentTag');
+  const logoTag = $('#logoTag');
   const statusEl = $('#status');
   const previewQREl = $('#previewQR');
 
@@ -39,20 +43,31 @@
   const VECTOR = ['svg', 'eps', 'pdf']; // the size in pixels does not matter for these
   const SIZES = [512, 1024, 2048, 4096];
   const MODES = ['qr', 'bar'];
+  // digits: length of a number with its check digit; max: the most characters the field takes
   const BFORMATS = {
-    code128: { lib: 'CODE128', error: 'Code 128 supports only standard keyboard characters (no emoji or accents).' },
-    ean13: { lib: 'EAN13', error: 'EAN-13 needs 12 digits, or 13 with a correct check digit.' },
-    upca: { lib: 'UPC', error: 'UPC-A needs 11 digits, or 12 with a correct check digit.' },
+    code128: { name: 'Code 128', lib: 'CODE128', max: 80, sample: 'Text or number', hint: 'Letters, digits and basic symbols' },
+    gs1: { name: 'GS1-128', lib: 'CODE128', max: 48, sample: '(01)09501101530003(10)A1', hint: 'Digits, letters and brackets' },
+    code39: { name: 'Code 39', lib: 'CODE39', max: 40, sample: 'ABC-123', hint: 'ABC, 123, -.$/+% and space' },
+    itf14: { name: 'ITF-14', lib: 'ITF14', digits: 14, max: 14, sample: '0950110153000' },
+    ean13: { name: 'EAN-13', lib: 'EAN13', digits: 13, max: 13, sample: '590123412345' },
+    ean8: { name: 'EAN-8', lib: 'EAN8', digits: 8, max: 8, sample: '9638507' },
+    upca: { name: 'UPC-A', lib: 'UPC', digits: 12, max: 12, sample: '04210000526' },
+    upce: { name: 'UPC-E', lib: 'UPCE', max: 12, sample: '425261' },
   };
+  // Width to height of the whole barcode picture
+  const ASPECTS = ['1:1', '4:3', '3:2', '16:9', '2:1', '3:1'];
   // Margin choices differ per mode: QR counts modules, a barcode needs a wider quiet zone
   const MARGINS = [0, 1, 2, 3, 4];
   const BMARGINS = [0, 5, 10, 20];
+  // Caption under the bars: font size in modules, 0 is no caption
+  const CAPTIONS = { no: 0, s: 9, m: 12, l: 16 };
 
   const DEFAULTS = {
     mode: 'qr',
     bformat: 'code128',
     bmargin: 10,
-    btext: true,
+    aspect: '3:2',
+    btext: 'm',
     pattern: 'squares',
     markers: 'square',
     ftype: 'png',
@@ -60,7 +75,8 @@
     bgColor: '#FFFFFF',
     resolution: 512,
     margin: 2,
-    transparent: false,
+    qrAlpha: 1, // opacity of the colors, 0 is transparent
+    bgAlpha: 1,
   };
   const cfg = { ...DEFAULTS };
 
@@ -105,14 +121,24 @@
     statusTimeout = setTimeout(() => { statusEl.textContent = ''; }, 2500);
   }
 
-  function showError(msg) {
-    errorEl.textContent = msg;
-    errorEl.classList.remove('hidden');
+  // An orange outline around a block with a tab on top of it. With a time it goes away by itself
+  const TAG_MS = 4000;
+  const tagTimers = new Map();
+
+  function hideTag(tag) {
+    clearTimeout(tagTimers.get(tag));
+    tagTimers.delete(tag);
+    tag.textContent = '';
+    tag.classList.add('hidden');
+    tag.parentElement.classList.remove('alert');
   }
 
-  function clearError() {
-    errorEl.textContent = '';
-    errorEl.classList.add('hidden');
+  function showTag(tag, msg, ms = 0) {
+    hideTag(tag);
+    tag.textContent = msg;
+    tag.classList.remove('hidden');
+    tag.parentElement.classList.add('alert');
+    if (ms) tagTimers.set(tag, setTimeout(() => hideTag(tag), ms));
   }
 
   // Validate untrusted state (localStorage, URL hash, recent list)
@@ -126,14 +152,17 @@
     if (MODES.includes(raw.mode)) out.mode = raw.mode;
     if (Object.keys(BFORMATS).includes(raw.bformat)) out.bformat = raw.bformat;
     if (BMARGINS.includes(Number(raw.bmargin))) out.bmargin = Number(raw.bmargin);
-    if (typeof raw.btext === 'boolean') out.btext = raw.btext;
+    if (ASPECTS.includes(raw.aspect)) out.aspect = raw.aspect;
+    if (typeof raw.btext === 'boolean') out.btext = raw.btext ? 'm' : 'no'; // older saved states
+    else if (Object.keys(CAPTIONS).includes(raw.btext)) out.btext = raw.btext;
     if (MARKERS.includes(raw.markers)) out.markers = raw.markers;
     if (FORMATS.includes(raw.ftype)) out.ftype = raw.ftype;
     if (typeof raw.qrColor === 'string' && isValidHex(raw.qrColor)) out.qrColor = raw.qrColor.toUpperCase();
     if (typeof raw.bgColor === 'string' && isValidHex(raw.bgColor)) out.bgColor = raw.bgColor.toUpperCase();
     if (SIZES.includes(Number(raw.resolution))) out.resolution = Number(raw.resolution);
     if (MARGINS.includes(Number(raw.margin))) out.margin = Number(raw.margin);
-    if (typeof raw.transparent === 'boolean') out.transparent = raw.transparent;
+    for (const k of ['qrAlpha', 'bgAlpha']) if (typeof raw[k] === 'number' && raw[k] >= 0 && raw[k] <= 1) out[k] = raw[k];
+    if (raw.transparent === true) out.bgAlpha = 0; // older saved states and links
     return out;
   }
 
@@ -143,6 +172,7 @@
       bformat: cfg.bformat,
       bmargin: cfg.bmargin,
       btext: cfg.btext,
+      aspect: cfg.aspect,
       pattern: cfg.pattern,
       markers: cfg.markers,
       ftype: cfg.ftype,
@@ -150,32 +180,28 @@
       bgColor: cfg.bgColor,
       resolution: cfg.resolution,
       margin: cfg.margin,
-      transparent: cfg.transparent,
+      qrAlpha: cfg.qrAlpha,
+      bgAlpha: cfg.bgAlpha,
     };
   }
 
   // ---------- Colors ----------
-  function setQrColor(hex, syncText = true) {
-    cfg.qrColor = hex;
-    colorEl.value = hex;
-    if (syncText) colorHexEl.value = hex;
-  }
+  // Both colors work the same: a picker with opacity and a hex field. The field takes #RRGGBB or
+  // #RRGGBBAA, an empty one means transparent
+  const COLORS = {
+    qr: { picker: colorEl, field: colorHexEl, color: 'qrColor', alpha: 'qrAlpha' },
+    bg: { picker: bgColorEl, field: bgColorHexEl, color: 'bgColor', alpha: 'bgAlpha' },
+  };
 
-  // Transparent background = empty field in the background color control
-  function renderBgText() {
-    bgColorHexEl.value = cfg.transparent ? '' : cfg.bgColor;
-  }
+  const alphaHex = (alpha) => Math.round(alpha * 255).toString(16).padStart(2, '0').toUpperCase();
+  const colorText = (hex, alpha) => (alpha === 0 ? '' : alpha === 1 ? hex : hex + alphaHex(alpha));
 
-  function setTransparent(on, syncText = true) {
-    cfg.transparent = on;
-    bgCard.classList.toggle('is-transparent', on);
-    if (syncText) renderBgText();
-  }
-
-  function setBgColor(hex, syncText = true) {
-    cfg.bgColor = hex;
-    bgColorEl.value = hex;
-    if (syncText && !cfg.transparent) bgColorHexEl.value = hex;
+  // "#FF8000" or "#FF800080" to a color and its opacity, null for anything else
+  function parseHex(val) {
+    const hex = normalizeHex(val.trim()).toUpperCase();
+    if (isValidHex(hex)) return { hex, alpha: 1 };
+    if (/^#[0-9A-F]{8}$/.test(hex)) return { hex: hex.slice(0, 7), alpha: Math.round((parseInt(hex.slice(7), 16) / 255) * 100) / 100 };
+    return null;
   }
 
   // With the alpha attribute Safari gives "color(srgb 1 0.5 0 / 0)", other browsers "#ff8000".
@@ -184,60 +210,90 @@
     if (isValidHex(value)) return { hex: value.toUpperCase(), alpha: 1 };
     const [r, g, b, alpha = 1] = (value.replace('srgb', '').match(/[\d.]+(e-?\d+)?/gi) || [0, 0, 0]).map(Number);
     const hex = '#' + [r, g, b].map((v) => Math.round(Math.min(1, v) * 255).toString(16).padStart(2, '0')).join('').toUpperCase();
-    return { hex, alpha };
+    return { hex, alpha: Math.round(alpha * 100) / 100 };
   }
 
-  colorEl.addEventListener('input', (e) => {
-    setQrColor(e.target.value.toUpperCase());
-    generateQR();
-  });
-  colorHexEl.addEventListener('input', (e) => {
-    const val = normalizeHex(e.target.value);
-    if (isValidHex(val)) {
-      setQrColor(val.toUpperCase(), false);
+  function setColor(side, hex, alpha, { text = true, picker = true } = {}) {
+    const s = COLORS[side];
+    cfg[s.color] = hex;
+    cfg[s.alpha] = alpha;
+    const card = s.picker.closest('.color-card');
+    card.classList.toggle('see-through', alpha < 1);
+    card.style.setProperty('--swatch', hex + alphaHex(alpha));
+    if (text) s.field.value = colorText(hex, alpha);
+    if (!picker) return;
+    s.picker.value = hex;
+    if (alpha === 0 || alpha === 1) return;
+    // Browsers without opacity in the picker turn this into black
+    s.picker.value = `color(srgb ${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).join(' ')} / ${alpha})`;
+    if (parsePicked(s.picker.value).hex !== hex) s.picker.value = hex;
+  }
+
+  for (const side of Object.keys(COLORS)) {
+    const s = COLORS[side];
+    s.picker.addEventListener('input', () => {
+      const { hex, alpha } = parsePicked(s.picker.value);
+      // The picker itself is not touched here: that would move its opacity slider back
+      setColor(side, alpha > 0 ? hex : cfg[s.color], alpha, { picker: false });
       generateQR();
-    }
-  });
-  colorHexEl.addEventListener('blur', (e) => {
-    const val = normalizeHex(e.target.value);
-    if (isValidHex(val)) setQrColor(val.toUpperCase());
-    else e.target.value = cfg.qrColor;
+    });
+    s.field.addEventListener('input', () => {
+      const typed = s.field.value.trim() === '' ? { hex: cfg[s.color], alpha: 0 } : parseHex(s.field.value);
+      if (!typed) return;
+      setColor(side, typed.hex, typed.alpha, { text: false });
+      generateQR();
+    });
+    s.field.addEventListener('blur', () => { s.field.value = colorText(cfg[s.color], cfg[s.alpha]); });
+  }
+
+  $('#swapColors').addEventListener('click', () => {
+    const { qrColor, qrAlpha, bgColor, bgAlpha } = cfg;
+    setColor('qr', bgColor, bgAlpha);
+    setColor('bg', qrColor, qrAlpha);
+    saveSettings();
+    generateQR();
   });
 
-  // Picking a color or typing a hex turns transparency off; emptying the field turns it on
-  bgColorEl.addEventListener('input', (e) => {
-    const { hex, alpha } = parsePicked(e.target.value);
-    // The picker itself is not touched here: that would move its opacity slider back
-    if (alpha > 0) cfg.bgColor = hex;
-    setTransparent(alpha === 0);
-    generateQR();
-  });
-  bgColorEl.addEventListener('change', () => {
-    if (!cfg.transparent) setBgColor(cfg.bgColor);
-  });
-  bgColorHexEl.addEventListener('input', (e) => {
-    const raw = e.target.value.trim();
-    if (raw === '') {
-      setTransparent(true, false);
-      generateQR();
-      return;
+  const overColor = (hex, alpha, back) => '#' + [1, 3, 5].map((i) => {
+    const b = parseInt(back.slice(i, i + 2), 16);
+    return Math.round(b + (parseInt(hex.slice(i, i + 2), 16) - b) * alpha).toString(16).padStart(2, '0');
+  }).join('').toUpperCase();
+
+  // Contrast of two colors, from 1 to 21 (WCAG)
+  function contrast(a, b) {
+    const light = (hex) => [0.2126, 0.7152, 0.0722].reduce((sum, k, i) => {
+      const v = parseInt(hex.slice(1 + i * 2, 3 + i * 2), 16) / 255;
+      return sum + k * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+    }, 0.05);
+    const [x, y] = [light(a), light(b)];
+    return Math.max(x, y) / Math.min(x, y);
+  }
+
+  // The colors as they go to the file. JPG has no transparency and EPS has no partial one, so there
+  // the colors lie on white or black, whichever makes the code stand out more
+  function paintFor(ftype) {
+    const p = { bg: cfg.bgColor, bgA: cfg.bgAlpha, ink: cfg.qrColor, inkA: cfg.qrAlpha };
+    if (ftype !== 'jpg' && ftype !== 'eps') return p;
+    const [white, black] = ['#FFFFFF', '#000000'].map((back) => ({
+      bg: overColor(p.bg, p.bgA, back),
+      bgA: ftype === 'eps' && p.bgA === 0 ? 0 : 1,
+      ink: overColor(p.ink, p.inkA, back),
+      inkA: 1,
+    }));
+    return contrast(black.ink, black.bg) > contrast(white.ink, white.bg) ? black : white;
+  }
+
+  // The pattern can not be told from the background: both color blocks get an orange outline
+  function checkColors(on = true) {
+    const p = paintFor(cfg.ftype);
+    const lost = on && ((cfg.qrAlpha === 0 && cfg.bgAlpha === 0) || (p.ink === p.bg && p.inkA === p.bgA));
+    for (const { picker, field } of Object.values(COLORS)) {
+      picker.closest('.color-card').classList.toggle('alert', lost);
+      if (lost && !field.hasAttribute('aria-invalid')) flash('The pattern and the background look the same', true); // for screen readers
+      field.toggleAttribute('aria-invalid', lost);
     }
-    const val = normalizeHex(raw);
-    if (isValidHex(val)) {
-      setTransparent(false, false);
-      setBgColor(val.toUpperCase(), false);
-      generateQR();
-    }
-  });
-  bgColorHexEl.addEventListener('blur', (e) => {
-    const raw = e.target.value.trim();
-    const val = normalizeHex(raw);
-    if (raw === '') setTransparent(true);
-    else if (isValidHex(val)) {
-      setTransparent(false, false);
-      setBgColor(val.toUpperCase());
-    } else renderBgText();
-  });
+    return !lost;
+  }
 
   // ---------- Option controls ----------
   function updateDownloadLabel() {
@@ -256,8 +312,7 @@
       cfg.resolution = resolution;
       selectChip(resolutionChips, resolutionChips.querySelector(`button[data-size="${resolution}"]`));
     }
-    // JPG cannot be transparent
-    bgColorHexEl.title = ftype === 'jpg' ? 'Transparent background is not available for JPG' : 'Leave empty for a transparent background (all formats except JPG)';
+    for (const el of [colorHexEl, bgColorHexEl]) el.title = ftype === 'jpg' ? 'JPG has no transparency: white or black is put under the color' : 'Empty is transparent, two more digits at the end set the opacity: #FF000080';
     updateDownloadLabel();
   }
 
@@ -265,12 +320,12 @@
   function syncUI() {
     applyMode(cfg.mode);
     selectChip(bformatChips, bformatChips.querySelector(`button[data-bformat="${cfg.bformat}"]`));
-    selectChip(textToggle, textToggle.querySelector(`button[data-btext="${cfg.btext ? 1 : 0}"]`));
+    selectChip(aspectChips, aspectChips.querySelector(`button[data-aspect="${cfg.aspect}"]`));
+    selectChip(textToggle, textToggle.querySelector(`button[data-btext="${cfg.btext}"]`));
     selectChip(styleTabs, styleTabs.querySelector(`button[data-pattern="${cfg.pattern}"]`));
     selectChip(markerChips, markerChips.querySelector(`button[data-marker="${cfg.markers}"]`));
-    setQrColor(cfg.qrColor);
-    setBgColor(cfg.bgColor);
-    setTransparent(cfg.transparent);
+    setColor('qr', cfg.qrColor, cfg.qrAlpha);
+    setColor('bg', cfg.bgColor, cfg.bgAlpha);
     applyFormat(cfg.ftype, cfg.resolution);
   }
 
@@ -306,7 +361,6 @@
       marginChips.appendChild(b);
     });
     selectChip(marginChips, marginChips.querySelector(`button[data-margin="${activeMargin()}"]`));
-    $('#marginTitle').textContent = cfg.mode === 'bar' ? 'Quiet zone' : 'Margins';
   }
 
   marginChips.addEventListener('click', (e) => {
@@ -324,6 +378,15 @@
     if (!btn) return;
     selectChip(bformatChips, btn);
     cfg.bformat = btn.dataset.bformat;
+    fillContent();
+    generateQR();
+  });
+
+  aspectChips.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-aspect]');
+    if (!btn) return;
+    selectChip(aspectChips, btn);
+    cfg.aspect = btn.dataset.aspect;
     generateQR();
   });
 
@@ -331,7 +394,7 @@
     const btn = e.target.closest('button[data-btext]');
     if (!btn) return;
     selectChip(textToggle, btn);
-    cfg.btext = btn.dataset.btext === '1';
+    cfg.btext = btn.dataset.btext;
     generateQR();
   });
 
@@ -345,6 +408,7 @@
     // Transparent hint and download label depend on the mode too
     renderMarginChips();
     updateDownloadLabel();
+    fillContent();
   }
 
   function setMode(mode) {
@@ -360,7 +424,7 @@
     const btn = e.target.closest('button[data-type]');
     if (!btn) return;
     applyFormat(btn.dataset.type, cfg.resolution);
-    generateQR();
+    generateQR(false);
   });
 
   resolutionChips.addEventListener('click', (e) => {
@@ -369,10 +433,250 @@
     selectChip(resolutionChips, btn);
     cfg.resolution = parseInt(btn.dataset.size, 10);
     updateDownloadLabel();
+    generateQR(false);
+  });
+
+  // ---------- Content ----------
+  // QR and barcode keep their own texts. A barcode field takes only what its format can hold;
+  // its text is kept with the format it was typed for, so switching formats loses nothing.
+  // A number of a fixed length is typed into a line of digit places, a text into a field
+  const barEl = $('#barData');
+  let qrText = '';
+  // Each barcode format keeps a text of its own, also between visits
+  const LS_BAR_TEXTS = 'qrm.barTexts';
+  const barTexts = {};
+  function setBarText(text) {
+    barTexts[cfg.bformat] = text;
+    try {
+      localStorage.setItem(LS_BAR_TEXTS, JSON.stringify(barTexts));
+    } catch (e) { /* storage unavailable or full */ }
+  }
+  const contentFormat = () => (cfg.mode === 'bar' ? cfg.bformat : null);
+  const isNumber = (format) => !!BFORMATS[format].digits || format === 'upce';
+  // Places for all digits but the check digit (and the 0 in front of UPC-E)
+  const cellCount = (format) => (format === 'upce' ? 6 : BFORMATS[format].digits ? BFORMATS[format].digits - 1 : 0);
+  const digitsEl = $('#barDigits');
+  const digitsInput = $('#digitsInput');
+  const slotsEl = $('#digitSlots');
+
+  // Drops the characters the format does not have
+  function cleanContent(text, format) {
+    if (!format) return text;
+    if (isNumber(format)) return text.replace(/\D/g, '');
+    if (format === 'code39') return text.toUpperCase().replace(/\s/g, ' ').replace(/[^0-9A-Z\-. $/+%]/g, '');
+    return text.replace(/\s/g, ' ').replace(/[^ -~]/g, '');
+  }
+
+  // Bytes in the largest QR code; with a logo it has the highest error correction
+  const QR_MAX = 2953;
+  const QR_MAX_LOGO = 1273;
+
+  // Does the text fit into one code
+  function holds(text, format) {
+    if (!format) return new TextEncoder().encode(text).length <= (logo ? QR_MAX_LOGO : QR_MAX);
+    const { max } = BFORMATS[format];
+    if (format !== 'gs1') return text.length <= max;
+    return text.length <= 2 * max && (!text || gs1Fields(text).code.replaceAll(FNC1, '').length <= max);
+  }
+
+  // The longest start of the text that fits together with the tail. The first `from` characters fit
+  function longestHead(head, tail, format, from = 0) {
+    let [lo, hi] = [from, head.length];
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      if (holds(head.slice(0, mid) + tail, format)) lo = mid;
+      else hi = mid - 1;
+    }
+    return head.slice(0, lo).replace(/[\uD800-\uDBFF]$/, ''); // no half of an emoji
+  }
+
+  const limitContent = (text, format) => longestHead(cleanContent(text, format), '', format);
+
+  // The kept barcode text of the current format
+  const carryContent = () => barTexts[cfg.bformat] || '';
+
+  // Digits for the places: a whole number fills them all, a part stays as it is
+  function cellDigits(text, format) {
+    const n = cellCount(format);
+    text = text.replace(/\D/g, '');
+    if (text.length < n) return text;
+    const { code } = fitBarcode(text, format);
+    return format === 'upce' ? code.slice(1, 7) : code.slice(0, -1);
+  }
+
+  // The text that goes into the code: a number counts only when all its places are filled
+  function contentText() {
+    if (cfg.mode === 'qr') return dataEl.value.trim();
+    const n = cellCount(cfg.bformat);
+    if (!n) return barEl.value.trim();
+    const body = digitsInput.value;
+    return body.length === n ? body : '';
+  }
+
+  const fullCode = (body) => fitBarcode(body, cfg.bformat).code;
+
+  function fillContent() {
+    if (cfg.mode !== 'bar') return;
+    const format = cfg.bformat;
+    const n = cellCount(format);
+    const text = carryContent();
+    barEl.classList.toggle('hidden', !!n);
+    digitsEl.classList.toggle('hidden', !n);
+    if (n) {
+      digitsInput.value = cellDigits(text, format);
+      renderSlots();
+      return;
+    }
+    if (barEl.value !== text) barEl.value = text;
+    barEl.placeholder = BFORMATS[format].sample;
+    fitBarHeight();
+  }
+
+  // One line, and the field grows when the text wraps
+  function fitBarHeight() {
+    barEl.style.height = '';
+    const h = barEl.scrollHeight;
+    if (h) barEl.style.height = `${h}px`; // 0 while the field is hidden
+  }
+  window.addEventListener('resize', fitBarHeight);
+  // A barcode has one line: Enter makes no new one
+  barEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+
+  // Typing into the QR field or the barcode line
+  function typeContent() {
+    const qr = cfg.mode === 'qr';
+    const el = qr ? dataEl : barEl;
+    const format = contentFormat();
+    const typed = el.value;
+    const before = qr ? qrText : carryContent(); // what the field had
+    let head = cleanContent(typed.slice(0, el.selectionStart), format);
+    let tail = cleanContent(typed.slice(el.selectionStart), format);
+    // Over the limit only the new part is cut, the rest of the text stays. A text that is already
+    // too long (a logo takes space) can still be shortened
+    const full = !holds(head + tail, format) && (holds(before, format) || head.length + tail.length > before.length);
+    if (full) {
+      let same = 0;
+      const most = Math.min(head.length, before.length - tail.length);
+      while (same < most && head[same] === before[same]) same++;
+      if (holds(head.slice(0, same) + tail, format)) head = longestHead(head, tail, format, same);
+      else [head, tail] = [before, ''];
+      showTag(contentTag, 'Symbols limit reached', TAG_MS);
+    } else hideTag(contentTag);
+    const text = head + tail;
+    if (text !== typed) {
+      el.value = text;
+      el.setSelectionRange(head.length, head.length);
+    }
+    if (qr) qrText = text;
+    else {
+      setBarText(text);
+      fitBarHeight();
+    }
+    if (text !== before || !full) generateQR();
+  }
+
+  // While a letter is being composed (accents, hieroglyphs) the field is left alone
+  [dataEl, barEl].forEach((el) => {
+    el.addEventListener('input', (e) => { if (!e.isComposing) typeContent(); });
+    el.addEventListener('compositionend', typeContent);
+  });
+
+  // ---------- Digit line ----------
+  // Each place is a digit wide with half a gap on both sides, so the caret stands between digits.
+  // The typed text itself is not seen: the digits are drawn on their places, and the field under
+  // them only takes the typing, the caret and the selection. Both wrap after the same count of places
+  const PLACE_GAP = 0.4; // of the font size
+  let place = 0; // px
+
+  function measurePlace() {
+    const probe = document.createElement('span');
+    probe.className = 'slot-probe';
+    probe.textContent = '0123456789';
+    digitsEl.append(probe);
+    const w = probe.getBoundingClientRect().width / 10;
+    probe.remove();
+    if (w) place = w + PLACE_GAP * parseFloat(getComputedStyle(digitsEl).fontSize);
+  }
+
+  // The field is as wide as the row; its places take more lines when the row is too narrow for them
+  function layoutDigits() {
+    if (digitsEl.classList.contains('hidden')) return;
+    if (!place) measurePlace();
+    if (!place) return;
+    const fixed = cfg.bformat === 'upce' ? 1 : 0;
+    const total = fixed + cellCount(cfg.bformat) + 1;
+    const pad = 20;
+    const room = digitsEl.clientWidth - 2 * pad;
+    const perLine = Math.max(1, Math.min(total, Math.floor(room / place)));
+    const lines = Math.ceil(total / perLine);
+    const width = perLine * place;
+    digitsEl.style.setProperty('--place', `${place}px`);
+    slotsEl.style.width = `${width}px`;
+    digitsInput.style.width = `${width + 0.5}px`; // the half pixel keeps a full line from wrapping early
+    digitsInput.style.height = `${lines * 20}px`;
+    digitsInput.style.textIndent = `${fixed * place}px`; // the 0 of UPC-E stands before the typed digits
+  }
+
+  function renderSlots() {
+    const format = cfg.bformat;
+    const n = cellCount(format);
+    const typed = digitsInput.value;
+    const body = contentText();
+    const slot = (cls, text = '') => {
+      const s = document.createElement('span');
+      s.className = `slot ${cls}`;
+      s.textContent = text;
+      return s;
+    };
+    const slots = [];
+    if (format === 'upce') slots.push(slot('fixed', '0'));
+    for (let i = 0; i < n; i++) slots.push(typed[i] ? slot('digit', typed[i]) : slot('empty'));
+    slots.push(slot('check', body ? fullCode(body).slice(-1) : 'X'));
+    slotsEl.replaceChildren(...slots);
+    layoutDigits();
+  }
+
+  digitsInput.addEventListener('input', () => {
+    const n = cellCount(cfg.bformat);
+    const caret = digitsInput.value.slice(0, digitsInput.selectionStart).replace(/\D/g, '').length;
+    let digits = digitsInput.value.replace(/\D/g, '');
+    if (digits.length > n) {
+      if (cfg.bformat === 'upce' && [8, 11, 12].includes(digits.length)) {
+        // A whole UPC-E or a UPC-A that has one is turned into its six digits
+        const r = fitBarcode(digits, 'upce');
+        if (r.cut) showTag(contentTag, 'Symbols limit reached', TAG_MS);
+        digits = r.code.slice(1, 7);
+      } else if (digits.length === n + 1) {
+        // A whole number with its check digit: the right check digit is taken quietly, a wrong one is cut off
+        if (fullCode(digits.slice(0, n)).slice(-1) !== digits[n]) showTag(contentTag, 'Symbols limit reached', TAG_MS);
+        digits = digits.slice(0, n);
+      } else {
+        showTag(contentTag, 'Symbols limit reached', TAG_MS);
+        digits = digits.slice(0, n);
+      }
+    }
+    if (digits !== digitsInput.value) {
+      digitsInput.value = digits;
+      const at = Math.min(caret, digits.length);
+      digitsInput.setSelectionRange(at, at);
+    }
+    setBarText(digits.length === n ? fullCode(digits) : digits);
+    renderSlots();
     generateQR();
   });
 
-  dataEl.addEventListener('input', () => generateQR());
+  // A number has one line: Enter makes no new one
+  digitsInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+  // A click on the box beside the places goes to the end of the digits
+  digitsEl.addEventListener('mousedown', (e) => {
+    if (e.target === digitsInput) return;
+    e.preventDefault();
+    digitsInput.focus();
+    digitsInput.setSelectionRange(digitsInput.value.length, digitsInput.value.length);
+  });
+  window.addEventListener('resize', layoutDigits);
+  // The digit width is right only once the font is in
+  document.fonts?.ready.then(() => { place = 0; layoutDigits(); });
 
   // ---------- Logo ----------
   const LOGO_MAX_BYTES = 2 * 1024 * 1024;
@@ -391,19 +695,23 @@
   }
 
   logoBtn.addEventListener('click', () => logoInput.click());
-  logoName.addEventListener('click', () => logoInput.click());
+  $('#logoReplace').addEventListener('click', () => logoInput.click());
+
+  function logoError(msg) {
+    logoInput.value = ''; // the same file can be picked again
+    showTag(logoTag, `Error: ${msg}`, TAG_MS);
+  }
 
   logoInput.addEventListener('change', () => {
     const file = logoInput.files && logoInput.files[0];
     if (!file) return;
+    hideTag(logoTag);
     if (!/^image\/(png|jpeg|svg\+xml)$/.test(file.type)) {
-      flash('Use a PNG, JPG or SVG file');
-      logoInput.value = '';
+      logoError('use PNG, JPG or SVG');
       return;
     }
     if (file.size > LOGO_MAX_BYTES) {
-      flash('Logo is larger than 2 MB');
-      logoInput.value = '';
+      logoError('larger than 2 MB');
       return;
     }
     const reader = new FileReader();
@@ -414,16 +722,17 @@
         updateLogoUI();
         generateQR();
       };
-      img.onerror = () => flash('Could not read this image');
+      img.onerror = () => logoError('can not read it');
       img.src = reader.result;
     };
-    reader.onerror = () => flash('Could not read this file');
+    reader.onerror = () => logoError('can not read it');
     reader.readAsDataURL(file);
   });
 
   logoRemove.addEventListener('click', () => {
     logo = null;
     logoInput.value = '';
+    hideTag(logoTag);
     updateLogoUI();
     generateQR();
   });
@@ -569,11 +878,61 @@
   }
 
   // ---------- Renderers ----------
-  function isTransparent(opts) {
-    return !!(opts && opts.transparent);
+  // p is the paint: background and pattern (ink) colors with their opacity, see paintFor().
+  // A see-through pattern is cut out of the background, so what lies under the picture shows in it
+
+  function composeSVG(svg, mk, p, w, h, inks) {
+    const ink = mk('g', { fill: p.ink });
+    ink.append(...inks);
+    if (p.bgA > 0) {
+      const bg = mk('rect', { fill: p.bg, width: w, height: h });
+      if (p.bgA < 1) bg.setAttribute('fill-opacity', p.bgA);
+      svg.appendChild(bg);
+      if (p.inkA < 1) {
+        bg.setAttribute('mask', 'url(#holes)');
+        // Wider than the picture, like the background in showCode(). Not in %: Finder does not get it
+        const all = { x: -0.2 * w, y: -0.2 * h, width: 1.4 * w, height: 1.4 * h };
+        const mask = mk('mask', { id: 'holes', maskUnits: 'userSpaceOnUse', ...all });
+        const shape = ink.cloneNode(true);
+        shape.setAttribute('fill', '#000');
+        mask.append(mk('rect', { fill: '#fff', ...all }), shape);
+        svg.appendChild(mask);
+      }
+    }
+    if (p.inkA === 0) return;
+    if (p.inkA < 1) ink.setAttribute('opacity', p.inkA);
+    svg.appendChild(ink);
   }
 
-  function renderQrSVG(qr, opts) {
+  function composeCanvas(c, p, drawInk) {
+    const ctx = c.getContext('2d');
+    if (p.bgA > 0) {
+      ctx.globalAlpha = p.bgA;
+      ctx.fillStyle = p.bg;
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.globalAlpha = 1;
+    }
+    if (p.inkA === 1) {
+      ctx.fillStyle = p.ink;
+      drawInk(ctx);
+      return ctx;
+    }
+    const layer = document.createElement('canvas');
+    layer.width = c.width;
+    layer.height = c.height;
+    const inkCtx = layer.getContext('2d');
+    inkCtx.fillStyle = p.ink;
+    drawInk(inkCtx);
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.drawImage(layer, 0, 0);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = p.inkA;
+    ctx.drawImage(layer, 0, 0);
+    ctx.globalAlpha = 1;
+    return ctx;
+  }
+
+  function renderQrSVG(qr, p) {
     const n = qr.getModuleCount();
     const cell = 8;
     const quiet = cfg.margin;
@@ -591,12 +950,7 @@
     svg.setAttribute('xmlns', xmlns);
     svg.setAttribute('xmlns:xlink', xlink);
 
-    if (!isTransparent(opts)) {
-      svg.appendChild(mk('rect', { fill: cfg.bgColor, width: size, height: size }));
-    }
-
-    const g = mk('g', { fill: cfg.qrColor });
-    svg.appendChild(g);
+    const g = mk('g', {});
     for (const s of buildShapes(qr, cell, off)) {
       if (s.t === 'circle') {
         g.appendChild(mk('circle', { cx: s.cx, cy: s.cy, r: s.r }));
@@ -610,6 +964,7 @@
         g.appendChild(mk('rect', attrs));
       }
     }
+    composeSVG(svg, mk, p, size, size, [...g.childNodes]);
 
     const box = logoBox(n, cell, off);
     if (box) {
@@ -620,7 +975,7 @@
     return svg;
   }
 
-  function renderQrCanvas(qr, targetSize, opts) {
+  function renderQrCanvas(qr, targetSize, p) {
     const n = qr.getModuleCount();
     const quiet = cfg.margin;
     const scale = Math.max(1, Math.floor(targetSize / (n + 2 * quiet)));
@@ -628,37 +983,31 @@
     const c = document.createElement('canvas');
     c.width = size;
     c.height = size;
-    const ctx = c.getContext('2d');
-
-    if (!isTransparent(opts)) {
-      ctx.fillStyle = cfg.bgColor;
-      ctx.fillRect(0, 0, size, size);
-    }
-
-    ctx.fillStyle = cfg.qrColor;
     const off = scale * quiet;
-    for (const s of buildShapes(qr, scale, off)) {
-      if (s.t === 'circle') {
-        ctx.beginPath();
-        ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (s.t === 'path') {
-        ctx.fill(new Path2D(s.d), s.evenodd ? 'evenodd' : 'nonzero');
-      } else if (s.rx) {
-        // Rounded rectangle; the radius can't exceed half of the short side
-        const r = Math.min(s.rx, s.w / 2, s.h / 2);
-        ctx.beginPath();
-        ctx.moveTo(s.x + r, s.y);
-        ctx.arcTo(s.x + s.w, s.y, s.x + s.w, s.y + s.h, r);
-        ctx.arcTo(s.x + s.w, s.y + s.h, s.x, s.y + s.h, r);
-        ctx.arcTo(s.x, s.y + s.h, s.x, s.y, r);
-        ctx.arcTo(s.x, s.y, s.x + s.w, s.y, r);
-        ctx.closePath();
-        ctx.fill();
-      } else {
-        ctx.fillRect(s.x, s.y, s.w, s.h);
+    const ctx = composeCanvas(c, p, (ctx) => {
+      for (const s of buildShapes(qr, scale, off)) {
+        if (s.t === 'circle') {
+          ctx.beginPath();
+          ctx.arc(s.cx, s.cy, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (s.t === 'path') {
+          ctx.fill(new Path2D(s.d), s.evenodd ? 'evenodd' : 'nonzero');
+        } else if (s.rx) {
+          // Rounded rectangle; the radius can't exceed half of the short side
+          const r = Math.min(s.rx, s.w / 2, s.h / 2);
+          ctx.beginPath();
+          ctx.moveTo(s.x + r, s.y);
+          ctx.arcTo(s.x + s.w, s.y, s.x + s.w, s.y + s.h, r);
+          ctx.arcTo(s.x + s.w, s.y + s.h, s.x, s.y + s.h, r);
+          ctx.arcTo(s.x, s.y + s.h, s.x, s.y, r);
+          ctx.arcTo(s.x, s.y, s.x + s.w, s.y, r);
+          ctx.closePath();
+          ctx.fill();
+        } else {
+          ctx.fillRect(s.x, s.y, s.w, s.h);
+        }
       }
-    }
+    });
 
     const box = logoBox(n, scale, off);
     if (box) ctx.drawImage(logo.img, box.x, box.y, box.w, box.h);
@@ -668,42 +1017,178 @@
   // ---------- Barcode ----------
   const BAR_FONT = '"Inter", Arial, Helvetica, sans-serif';
 
+  // Any text goes into any format: what does not fit is dropped, missing digits are added.
+  // Each function returns { code, shown, cut }: the value for the library, the same for people,
+  // and whether a part of the text was lost. No code means that nothing fits.
+
+  // Check digit of EAN, UPC and ITF-14
+  function checkDigit(body) {
+    const sum = [...body].reverse().reduce((s, d, i) => s + d * (i % 2 ? 1 : 3), 0);
+    return String((10 - (sum % 10)) % 10);
+  }
+
+  // A number of a fixed length with the check digit at the end
+  function fixedNumber(digits, length) {
+    let d = digits;
+    while (d.length > length && d[0] === '0') d = d.slice(1);
+    // A whole EAN or UPC number already has its check digit: a longer one just starts with zeros
+    if (length >= 14 && [8, 12, 13].includes(d.length) && checkDigit(d.slice(0, -1)) === d.slice(-1)) d = d.padStart(length, '0');
+    const body = d.slice(0, length - 1).padStart(length - 1, '0');
+    const code = body + checkDigit(body);
+    return { code, shown: code, cut: d.length > length };
+  }
+
+  // UPC-E is a UPC-A with its zeros left out: six digits stand for ten
+  function upceToUpca(six) {
+    const [a, b, c, d, e, last] = six;
+    if (last < '3') return `${a}${b}${last}0000${c}${d}${e}`;
+    if (last === '3') return `${a}${b}${c}00000${d}${e}`;
+    if (last === '4') return `${a}${b}${c}${d}00000${e}`;
+    return `${a}${b}${c}${d}${e}0000${last}`;
+  }
+
+  function upceNumber(digits) {
+    let system = '0';
+    let six = '';
+    let cut = false;
+    if (digits.length === 11 || digits.length === 12) {
+      const m = digits.slice(1, 11);
+      const tail = m.slice(7);
+      six = [m.slice(0, 2) + tail + m[2], m.slice(0, 3) + m.slice(8) + '3', m.slice(0, 4) + m[9] + '4', m.slice(0, 5) + m[9]]
+        .find((s) => digits[0] < '2' && upceToUpca(s) === m) || '';
+      if (six) system = digits[0];
+    } else if ((digits.length === 7 || digits.length === 8) && digits[0] < '2') {
+      system = digits[0];
+      six = digits.slice(1, 7);
+    }
+    if (!six) {
+      six = digits.slice(0, 6).padStart(6, '0');
+      cut = digits.length > 6;
+    }
+    const code = system + six + checkDigit(system + upceToUpca(six));
+    return { code, shown: code, cut };
+  }
+
+  // GS1-128 is a Code 128 with marked fields. A field of a free length needs a separator after it
+  const FNC1 = '\xCF';
+  const GS1_FIXED = /^(0[0-4]|1[1-9]|20|3[1-6]|41)/;
+
+  function gs1Fields(ascii) {
+    let fields = [...ascii.matchAll(/\((\d{2,4})\)([^(]+)/g)].map((m) => [m[1], m[2].trim()]).filter((f) => f[1]);
+    let cut = false;
+    if (fields.length) {
+      fields = fields.map(([id, value]) => {
+        const length = { '00': 18, '01': 14, '02': 14 }[id];
+        if (!length) return [id, value];
+        const number = fixedNumber(value.replace(/\D/g, ''), length);
+        cut = cut || number.cut;
+        return [id, number.code];
+      });
+      cut = cut || !ascii.startsWith('(');
+    } else if (/^\d{8,14}$/.test(ascii)) {
+      fields = [['01', fixedNumber(ascii, 14).code]]; // a product number
+    } else {
+      fields = [['91', ascii]]; // free text
+    }
+    return {
+      code: FNC1 + fields.map(([id, value], i) => id + value + (i < fields.length - 1 && !GS1_FIXED.test(id) ? FNC1 : '')).join(''),
+      shown: fields.map(([id, value]) => `(${id})${value}`).join(''),
+      cut,
+    };
+  }
+
+  function fitBarcode(text, format) {
+    const ascii = text.replace(/\s+/g, ' ').replace(/[^ -~]/g, '').trim();
+    const digits = text.replace(/\D/g, '');
+    const lost = /[^\d\s-]/.test(text); // spaces and hyphens inside a number are fine
+    if (format === 'code128') return { code: ascii, shown: ascii, cut: ascii !== text.replace(/\s+/g, ' ') };
+    if (format === 'gs1') {
+      if (!ascii) return { code: '' };
+      const r = gs1Fields(ascii);
+      return { ...r, cut: r.cut || ascii !== text.replace(/\s+/g, ' ') };
+    }
+    if (format === 'code39') {
+      const up = text.toUpperCase();
+      const code = up.replace(/[^0-9A-Z\-. $/+%]/g, '').trim();
+      return { code, shown: code, cut: code !== up };
+    }
+    if (!digits) return { code: '' };
+    const r = format === 'upce' ? upceNumber(digits) : fixedNumber(digits, { itf14: 14, ean13: 13, ean8: 8, upca: 12 }[format]);
+    return { ...r, cut: r.cut || lost };
+  }
+
+  // The line under the barcode field: what the format takes, or what exactly is in the code
+  function showBarNote() {
+    const format = cfg.bformat;
+    const { max, hint } = BFORMATS[format];
+    const n = cellCount(format);
+    let note;
+    let count = '';
+    let alert = false;
+    if (n) {
+      note = format === 'upce' ? 'Digits only. First and last are added for you' : 'Digits only. Last is added for you';
+      count = `${digitsInput.value.length}/${n}`;
+    } else {
+      const text = barEl.value.trim();
+      const fit = text ? fitBarcode(text, format) : null;
+      if (fit && fit.cut) [note, alert] = [`Only this part fits: ${fit.shown}`, true];
+      else if (fit && fit.shown !== text) note = `In the code: ${fit.shown}`;
+      else note = hint;
+      // GS1-128 counts what goes into the code: field codes and data, without the brackets
+      const used = format === 'gs1' && text ? gs1Fields(text).code.replaceAll(FNC1, '').length : text.length;
+      count = `${used}/${max}`;
+    }
+    barNoteTextEl.textContent = note;
+    barCountEl.textContent = count;
+    barNoteEl.classList.toggle('cut', alert);
+  }
+
+  // Under the QR field only the count: bytes, as the code holds them (a letter beyond Latin takes 2 or more)
+  function showQRNote() {
+    barNoteTextEl.textContent = '';
+    barCountEl.textContent = `${new TextEncoder().encode(dataEl.value.trim()).length}/${logo ? QR_MAX_LOGO : QR_MAX}`;
+    barNoteEl.classList.remove('cut');
+  }
+
   // Encode text into bars. Returns segments of '1' (bar) and '0' (space) modules;
   // each segment may carry the digits printed under it.
   function buildBarcode(text) {
-    if (typeof window.JsBarcode !== 'function') throw new Error('Barcode library missing');
     const fmt = BFORMATS[cfg.bformat];
+    const { code, shown } = fitBarcode(text, cfg.bformat);
     const out = {};
     try {
-      window.JsBarcode(out, text, { format: fmt.lib });
+      if (!code) throw new Error('empty');
+      window.JsBarcode(out, code, { format: fmt.lib });
     } catch (err) {
-      const e = new Error(fmt.error);
-      e.barcode = true;
+      const e = new Error(`${fmt.name} can not hold this text`);
+      e.plain = true;
       throw e;
     }
     const segs = out.encodings.map((e) => ({ bits: e.data, text: e.text || '' }));
+    if (segs.length === 1) segs[0].text = shown;
     return { kind: 'bar', segs, modules: segs.reduce((a, g) => a + g.bits.length, 0) };
   }
 
-  // Layout in modules: quiet zone, bars, optional text line
+  // Layout in modules: quiet zone, bars, optional text line. The picture keeps the chosen
+  // proportions; when that leaves the bars too low, it grows and the quiet zone gets wider
+  const BAR_MIN_H = 15;
+
   function barLayout(m) {
-    const quiet = cfg.bmargin;
-    const padV = Math.min(quiet, 10);
-    const barH = 45;
-    const textH = cfg.btext ? 16 : 0;
-    return {
-      quiet,
-      padV,
-      barH,
-      textH,
-      w: m.modules + 2 * quiet,
-      h: padV * 2 + barH + textH,
-    };
+    const [rw, rh] = cfg.aspect.split(':').map(Number);
+    const ratio = rw / rh;
+    const padV = Math.min(cfg.bmargin, 10);
+    const textH = (CAPTIONS[cfg.btext] * 4) / 3;
+    const minW = (padV * 2 + BAR_MIN_H + textH) * ratio;
+    const quiet = Math.max(cfg.bmargin, Math.ceil((minW - m.modules) / 2));
+    const w = m.modules + 2 * quiet;
+    const h = w / ratio;
+    return { quiet, padV, barH: h - padV * 2 - textH, textH, w, h };
   }
 
   // Bars as rectangles and text items, in pixel units for the given module size
   function barShapes(m, cell) {
     const L = barLayout(m);
+    const size = CAPTIONS[cfg.btext];
     const rects = [];
     const texts = [];
     let x = L.quiet;
@@ -716,21 +1201,23 @@
         rects.push({ x: (x + i) * cell, y: L.padV * cell, w: (j - i + 1) * cell, h: L.barH * cell });
         i = j + 1;
       }
-      if (cfg.btext && g.text) {
+      if (size && g.text) {
         texts.push({
           s: g.text,
           x: (x + g.bits.length / 2) * cell,
-          y: (L.padV + L.barH + 13) * cell,
+          y: (L.padV + L.barH + (size * 13) / 12) * cell,
           w: g.bits.length * cell,
-          fit: m.segs.length > 1, // EAN and UPC digits are fitted to their half
+          fit: m.segs.length > 1 && g.text.length > 1, // EAN and UPC digits are fitted to their half
         });
       }
       x += g.bits.length;
     });
-    return { L, rects, texts, fontSize: 12 * cell };
+    // A long line gets smaller to stay under the bars
+    const widest = m.segs.length > 1 ? 0 : textWidth(m.segs[0].text, size) * 1.08;
+    return { L, rects, texts, fontSize: size * cell * Math.min(1, m.modules / (widest || 1)) };
   }
 
-  function renderBarSVG(m, opts) {
+  function renderBarSVG(m, p) {
     const cell = 4;
     const { L, rects, texts, fontSize } = barShapes(m, cell);
     const xmlns = 'http://www.w3.org/2000/svg';
@@ -743,11 +1230,9 @@
     const H = L.h * cell;
     const svg = mk('svg', { viewBox: `0 0 ${W} ${H}`, width: W, height: H });
     svg.setAttribute('xmlns', xmlns);
-    if (!isTransparent(opts)) svg.appendChild(mk('rect', { fill: cfg.bgColor, width: W, height: H }));
-    const g = mk('g', { fill: cfg.qrColor, 'shape-rendering': 'crispEdges' });
+    const g = mk('g', { 'shape-rendering': 'crispEdges' });
     rects.forEach((r) => g.appendChild(mk('rect', { x: r.x, y: r.y, width: r.w, height: r.h })));
-    svg.appendChild(g);
-    const tg = mk('g', { fill: cfg.qrColor, 'font-family': BAR_FONT, 'font-weight': 500, 'font-size': fontSize, 'text-anchor': 'middle' });
+    const tg = mk('g', { 'font-family': BAR_FONT, 'font-weight': 500, 'font-size': fontSize, 'text-anchor': 'middle' });
     texts.forEach((t) => {
       const el = mk('text', { x: t.x, y: t.y });
       if (t.fit) {
@@ -757,33 +1242,29 @@
       el.textContent = t.s;
       tg.appendChild(el);
     });
-    svg.appendChild(tg);
+    composeSVG(svg, mk, p, W, H, texts.length ? [g, tg] : [g]);
     return svg;
   }
 
-  function renderBarCanvas(m, targetSize, opts) {
+  function renderBarCanvas(m, targetSize, p) {
     const L = barLayout(m);
     const cell = Math.max(1, Math.floor(targetSize / L.w));
     const { rects, texts, fontSize } = barShapes(m, cell);
     const c = document.createElement('canvas');
     c.width = L.w * cell;
-    c.height = L.h * cell;
-    const ctx = c.getContext('2d');
-    if (!isTransparent(opts)) {
-      ctx.fillStyle = cfg.bgColor;
-      ctx.fillRect(0, 0, c.width, c.height);
-    }
-    ctx.fillStyle = cfg.qrColor;
-    rects.forEach((r) => ctx.fillRect(r.x, r.y, r.w, r.h));
-    ctx.font = `500 ${fontSize}px ${BAR_FONT}`;
-    ctx.textAlign = 'center';
-    texts.forEach((t) => ctx.fillText(t.s, t.x, t.y, t.fit ? t.w - 2 * cell : undefined));
+    c.height = Math.round(L.h * cell);
+    composeCanvas(c, p, (ctx) => {
+      rects.forEach((r) => ctx.fillRect(r.x, r.y, r.w, Math.round(r.h)));
+      ctx.font = `500 ${fontSize}px ${BAR_FONT}`;
+      ctx.textAlign = 'center';
+      texts.forEach((t) => ctx.fillText(t.s, t.x, t.y, t.fit ? t.w - 2 * cell : undefined));
+    });
     return c;
   }
 
   // One entry point for both kinds of code
-  const renderSVG = (m, opts) => (m.kind === 'bar' ? renderBarSVG(m, opts) : renderQrSVG(m, opts));
-  const renderCanvas = (m, size, opts) => (m.kind === 'bar' ? renderBarCanvas(m, size, opts) : renderQrCanvas(m, size, opts));
+  const renderSVG = (m, p) => (m.kind === 'bar' ? renderBarSVG(m, p) : renderQrSVG(m, p));
+  const renderCanvas = (m, size, p) => (m.kind === 'bar' ? renderBarCanvas(m, size, p) : renderQrCanvas(m, size, p));
 
   async function toBlobUrl(canvas, mime) {
     return new Promise((resolve) => {
@@ -849,13 +1330,13 @@
     return { ...box, pw: w, ph: h, color, alpha };
   }
 
-  function vectorDrawing(m, opts) {
-    const bg = isTransparent(opts) ? null : cfg.bgColor;
+  function vectorDrawing(m, p) {
+    const paint = { bg: p.bgA > 0 ? p.bg : null, bgA: p.bgA, ink: p.ink, inkA: p.inkA };
     if (m.kind === 'bar') {
       const cell = 4;
       const { L, rects, texts, fontSize } = barShapes(m, cell);
       return {
-        w: L.w * cell, h: L.h * cell, bg, ink: cfg.qrColor, fontSize, image: null,
+        w: L.w * cell, h: L.h * cell, ...paint, fontSize, image: null,
         paths: rects.map((r) => pathSegments(rrPath(r.x, r.y, r.w, r.h, 0))),
         texts: texts.map((t) => ({ s: t.s, x: t.x, y: t.y, fit: t.fit ? t.w - 2 * cell : 0 })),
       };
@@ -870,7 +1351,7 @@
           : rrPath(s.x, s.y, s.w, s.h, s.rx || 0)
     ));
     const box = logoBox(n, cell, off);
-    return { w: size, h: size, bg, ink: cfg.qrColor, fontSize: 0, paths, texts: [], image: box && logoPixels(box) };
+    return { w: size, h: size, ...paint, fontSize: 0, paths, texts: [], image: box && logoPixels(box) };
   }
 
   const bytesOf = (str) => Uint8Array.from(str, (ch) => ch.charCodeAt(0) & 255);
@@ -893,15 +1374,20 @@
     const W = num(d.w);
     const H = num(d.h);
     let page = `1 0 0 -1 0 ${H} cm\n`;
-    if (d.bg) page += `${rgb(d.bg)} rg 0 0 ${W} ${H} re f\n`;
-    page += `${rgb(d.ink)} rg\n${segmentsText(d.paths)}\nf*\n`;
+    let shapes = `${segmentsText(d.paths)}\nf*\n`;
     d.texts.forEach((t) => {
       const width = textWidth(t.s, d.fontSize);
       const k = t.fit ? t.fit / width : 1;
-      page += `BT /F1 ${num(d.fontSize)} Tf ${num(k)} 0 0 -1 ${num(t.x - (width * k) / 2)} ${num(t.y)} Tm ${psString(t.s)} Tj ET\n`;
+      shapes += `BT /F1 ${num(d.fontSize)} Tf ${num(k)} 0 0 -1 ${num(t.x - (width * k) / 2)} ${num(t.y)} Tm ${psString(t.s)} Tj ET\n`;
     });
+    if (d.bg) page += `q /Bg gs ${rgb(d.bg)} rg 0 0 ${W} ${H} re f Q\n`;
+    if (d.inkA > 0) page += `q /Ink gs ${rgb(d.ink)} rg\n${shapes}Q\n`;
     const img = d.image;
     if (img) page += `q ${num(img.w)} 0 0 ${num(-img.h)} ${num(img.x)} ${num(img.y + img.h)} cm /Im1 Do Q\n`;
+
+    // A see-through pattern is cut out of the background with a soft mask
+    const holes = d.bg && d.inkA < 1 ? (d.image ? 8 : 6) : 0;
+    const states = `/Bg << /ca ${num(d.bgA)}${holes ? ` /SMask << /S /Luminosity /G ${holes} 0 R >>` : ''} >> /Ink << /ca ${num(d.inkA)} >>`;
 
     const objects = [];
     const add = (dict, data) => objects.push({ dict, data });
@@ -911,13 +1397,19 @@
     };
     add('/Type /Catalog /Pages 2 0 R');
     add('/Type /Pages /Kids [3 0 R] /Count 1');
-    add(`/Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >>${img ? ' /XObject << /Im1 6 0 R >>' : ''} >>`);
+    add(`/Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Contents 4 0 R /Resources << /ExtGState << ${states} >> /Font << /F1 5 0 R >>${img ? ' /XObject << /Im1 6 0 R >>' : ''} >>`);
     await addStream('', bytesOf(page));
     add('/Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding');
     if (img) {
       const base = `/Type /XObject /Subtype /Image /Width ${img.pw} /Height ${img.ph} /BitsPerComponent 8`;
       await addStream(`${base} /ColorSpace /DeviceRGB /SMask 7 0 R`, img.color);
       await addStream(`${base} /ColorSpace /DeviceGray`, img.alpha);
+    }
+    if (holes) {
+      await addStream(
+        `/Type /XObject /Subtype /Form /BBox [0 0 ${W} ${H}] /Group << /S /Transparency /CS /DeviceGray >> /Resources << /Font << /F1 5 0 R >> >>`,
+        bytesOf(`1 g 0 0 ${W} ${H} re f 0 g\n${shapes}`)
+      );
     }
 
     const parts = [];
@@ -989,24 +1481,161 @@
   }
 
   // ---------- Preview ----------
-  // The paper has the color of the background; a transparent one is a checkerboard,
-  // dark for light codes and light for dark codes, so that the code can be seen
-  const isDark = (hex) => {
-    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
-    return 0.299 * r + 0.587 * g + 0.114 * b < 110;
+  const stageEl = $('.stage');
+  const screenEl = $('.screen');
+
+  function showCode(svg, ink) {
+    screenEl.classList.remove('stale');
+    screenEl.classList.toggle('empty', !svg);
+    screenEl.classList.toggle('has-bg', !!svg && cfg.bgAlpha > 0); // turns the small light off
+    if (!svg) {
+      previewQREl.replaceChildren();
+      return;
+    }
+    ink.setAttribute('aria-hidden', 'true');
+    svg.classList.add('lit');
+    ink.classList.add('ink');
+    // The background goes over the edge, there it is blurred by the mask in styles.css
+    for (const bg of [svg, ink].map((el) => el.querySelector(':scope > rect:first-child'))) {
+      if (!bg) continue;
+      for (const [k, v] of Object.entries({ x: '-20%', y: '-20%', width: '140%', height: '140%' })) bg.setAttribute(k, v);
+    }
+    previewQREl.replaceChildren(svg, ink);
+  }
+
+  // ---------- Life of the projector ----------
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const rand = (min, max) => min + Math.random() * (max - min);
+
+  // All the numbers of the motion; tune.js changes them live. Pairs are random limits, times are in ms,
+  // brightness is a part of the normal one
+  const motion = {
+    idle: { on: true, dark: [0.9, 1], darkMs: [20, 40], gapMs: [20, 40], pauseMs: [0, 0], series: 10 },
+    change: { on: true, dark: [0.5, 0.7], bright: [0.8, 1], darkMs: [40, 80], gapMs: [20, 100], series: [1, 3], drawMs: 150 },
+    dust: { on: true, count: 25, speed: 0.2, moveX: 50, moveY: 100, size: 0.7, sizeVar: 1, opacity: 0.5, opacityVar: 0.3, blur: 1, blurVar: 0.8 },
   };
 
-  function showCode(svg) {
-    const transparent = cfg.transparent && cfg.ftype !== 'jpg';
-    // The paper comes out only for the first code, later changes are shown in place
-    const first = svg && !previewQREl.firstChild;
-    if (first || !svg) previewQREl.classList.toggle('print', !!svg);
-    previewQREl.classList.remove('stale');
-    previewQREl.classList.toggle('checker', transparent);
-    previewQREl.classList.toggle('light', isDark(cfg.qrColor));
-    previewQREl.style.backgroundColor = transparent ? '' : cfg.bgColor;
-    previewQREl.replaceChildren(...(svg ? [svg] : []));
+  // Idle: now and then a short burst of small dips of the whole light, always in steps
+  let dips = 0;
+  let idleTimer = null;
+  function idleFlicker() {
+    const p = motion.idle;
+    let wait;
+    if (!p.on || reducedMotion.matches) {
+      stageEl.style.setProperty('--lamp', 1);
+      dips = 0;
+      wait = 200;
+    } else if (dips > 0) {
+      const dark = dips % 2 === 0;
+      stageEl.style.setProperty('--lamp', dark ? rand(...p.dark).toFixed(3) : 1);
+      dips--;
+      wait = dark ? rand(...p.darkMs) : rand(...p.gapMs);
+      if (!dips) wait = rand(...p.pauseMs);
+    } else {
+      dips = 2 * Math.ceil(rand(0, p.series));
+      wait = 0;
+    }
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(idleFlicker, wait);
   }
+
+  // The code is changing: the picture makes a series of harder dips, the new code comes in the middle.
+  // A change during the series starts the count again
+  let switchTimer = null;
+  let switchDips = 0;
+  function startSwitching() {
+    const p = motion.change;
+    if (!p.on || reducedMotion.matches) return;
+    const [min, max] = [...p.series].sort((a, b) => a - b);
+    switchDips = Math.floor(rand(min, max + 1));
+    if (switchTimer) return;
+    let dark = false;
+    const step = () => {
+      if (!dark && switchDips <= 0) {
+        switchTimer = null;
+        stageEl.style.setProperty('--picture', 1);
+        return;
+      }
+      dark = !dark;
+      if (dark) switchDips--;
+      stageEl.style.setProperty('--picture', rand(...(dark ? p.dark : p.bright)).toFixed(3));
+      switchTimer = setTimeout(step, rand(...(dark ? p.darkMs : p.gapMs)));
+    };
+    step();
+  }
+
+  // Dust: like wiggle in After Effects. Each property follows its own smooth noise from -1 to 1
+  function makeNoise(speed) {
+    const waves = [1, 1.7, 2.9].map((k) => ({ f: k * speed * rand(0.8, 1.2) * 2 * Math.PI, p: rand(0, 2 * Math.PI), a: 1 / k }));
+    const total = waves.reduce((sum, w) => sum + w.a, 0);
+    return (t) => waves.reduce((sum, w) => sum + w.a * Math.sin(w.f * t + w.p), 0) / total;
+  }
+
+  const dustEl = $('.dust');
+  const makeSpeck = (el) => ({
+    el,
+    opacity: parseFloat(el.style.getPropertyValue('--o')),
+    x: makeNoise(0.07),
+    y: makeNoise(0.07),
+    size: makeNoise(0.12),
+    fade: makeNoise(0.15),
+    blur: makeNoise(0.1),
+  });
+  const specks = [...dustEl.children].map(makeSpeck);
+
+  // The first five are in index.html, more get random places
+  function countSpecks(count) {
+    while (specks.length > count) specks.pop().el.remove();
+    while (specks.length < count) {
+      const el = document.createElement('i');
+      el.style.cssText = `--x: ${rand(20, 300)}; --y: ${rand(0, 230)}; --d: ${rand(1, 3)}; --o: ${rand(0.1, 0.5)}`;
+      dustEl.append(el);
+      specks.push(makeSpeck(el));
+    }
+  }
+
+  let dustFrame = null;
+  let dustTime = 0;
+  let dustLast = null;
+
+  function moveDust(now) {
+    const p = motion.dust;
+    // Own clock: a new speed does not make the specks jump
+    dustTime += (Math.min(100, now - (dustLast ?? now)) / 1000) * p.speed;
+    dustLast = now;
+    dustEl.hidden = !p.on;
+    if (p.on) {
+      countSpecks(p.count);
+      const t = dustTime;
+      const unit = dustEl.clientWidth / 320; // 1px of a code 400px wide
+      for (const s of specks) {
+        s.el.style.transform = `translate(${(s.x(t) * p.moveX * unit).toFixed(2)}px, ${(s.y(t) * p.moveY * unit).toFixed(2)}px) scale(${(p.size * 2 ** (p.sizeVar * s.size(t))).toFixed(3)})`;
+        s.el.style.opacity = Math.max(0, Math.min(1, s.opacity * p.opacity * (1 + p.opacityVar * s.fade(t)))).toFixed(3);
+        s.el.style.filter = `blur(${Math.max(0, p.blur * (1 + p.blurVar * s.blur(t)) * unit).toFixed(2)}px)`;
+      }
+    }
+    dustFrame = requestAnimationFrame(moveDust);
+  }
+
+  // Only while the scene is on the screen
+  new IntersectionObserver(([entry]) => {
+    cancelAnimationFrame(dustFrame);
+    dustLast = null;
+    if (entry.isIntersecting && !reducedMotion.matches) dustFrame = requestAnimationFrame(moveDust);
+  }).observe(stageEl);
+  idleFlicker();
+
+  // For tune.js
+  window.projector = {
+    motion,
+    stage: stageEl,
+    // New settings at once, without waiting for the end of the pause
+    restartIdle() {
+      dips = 0;
+      idleFlicker();
+    },
+    playChange: startSwitching,
+  };
 
   // ---------- Generation ----------
   function revoke() {
@@ -1021,19 +1650,24 @@
     copyBtn.disabled = !enabled;
   }
 
-  function generateQR() {
+  // A new format or size changes only the file, the picture stays still
+  function generateQR(redraw = true) {
     const id = ++job;
-    const text = (dataEl.value || '').trim();
+    const text = contentText();
     const main = mainEl;
+    if (cfg.mode === 'bar') showBarNote();
+    else showQRNote();
 
     if (!text) {
       lastQR = null;
-      clearError();
+      hideTag(contentTag);
+      checkColors(false);
       setActionsEnabled(false);
       clearTimeout(generateTimeout);
       showCode(null);
       main.querySelectorAll('.row').forEach((section) => {
-        if (!section.contains(dataEl)) {
+        // The barcode format can be picked before there is a text
+        if (!section.contains(contentTag) && section.id !== 'bformatRow') {
           section.classList.add('disabled-content');
         }
       });
@@ -1044,12 +1678,17 @@
     main.querySelectorAll('.row').forEach((section) => section.classList.remove('disabled-content'));
     dlSplit.classList.remove('disabled-content');
 
-    if (cfg.mode === 'qr' && typeof window.qrcode !== 'function') {
-      showError('The QR library failed to load. Reload the page.');
+    const colorsFine = checkColors();
+
+    if (typeof (cfg.mode === 'bar' ? window.JsBarcode : window.qrcode) !== 'function') {
+      showTag(contentTag, 'Error: reload the page'); // the library did not load
+      clearTimeout(generateTimeout);
+      setActionsEnabled(false);
       return;
     }
 
     clearTimeout(generateTimeout);
+    if (redraw) startSwitching();
     generateTimeout = setTimeout(async () => {
       revoke();
       setActionsEnabled(false);
@@ -1060,26 +1699,31 @@
       } catch (err) {
         // Keep the last valid preview, but dim it and block export
         lastQR = null;
-        showError(err && err.barcode ? err.message : 'Text is too long for a QR code. Shorten it and try again.');
-        previewQREl.classList.add('stale');
+        showTag(contentTag, err && err.plain ? err.message : 'Symbols limit reached');
+        screenEl.classList.add('stale');
         return;
       }
-      clearError();
+      if (!tagTimers.has(contentTag)) hideTag(contentTag); // one with a timer goes by itself
       lastQR = qr;
 
-      const transparent = cfg.transparent && cfg.ftype !== 'jpg';
-      const svg = renderSVG(qr, { transparent });
-      showCode(svg.cloneNode(true));
+      // The preview shows the colors as they are picked, whatever the file format can do
+      const seen = paintFor('png');
+      // The dark layer needs no white background: it would cover the wall in some blend modes
+      showCode(renderSVG(qr, seen), renderSVG(qr, seen.bg === '#FFFFFF' ? { ...seen, bgA: 0 } : seen));
 
+      const paint = paintFor(cfg.ftype);
+      if (!colorsFine) return;
+
+      const svg = renderSVG(qr, paint);
       const fmt = cfg.ftype;
       let url;
       if (fmt === 'svg') {
         url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' }));
       } else if (VECTOR.includes(fmt)) {
-        const drawing = vectorDrawing(qr, { transparent });
+        const drawing = vectorDrawing(qr, paint);
         url = URL.createObjectURL(await (fmt === 'pdf' ? toPDF(drawing) : toEPS(drawing)));
       } else {
-        url = await toBlobUrl(renderCanvas(qr, cfg.resolution, { transparent }), fmt === 'jpg' ? 'image/jpeg' : 'image/png');
+        url = await toBlobUrl(renderCanvas(qr, cfg.resolution, paint), fmt === 'jpg' ? 'image/jpeg' : 'image/png');
       }
       if (id !== job) {
         URL.revokeObjectURL(url);
@@ -1089,7 +1733,7 @@
       lastFmt = fmt;
 
       setActionsEnabled(true);
-    }, 300);
+    }, motion.change.drawMs);
   }
 
   // ---------- Download, copy, link ----------
@@ -1108,7 +1752,7 @@
     if (!lastUrl) return;
     const a = document.createElement('a');
     a.href = lastUrl;
-    a.download = `${fileSlug(dataEl.value.trim())}.${lastFmt}`;
+    a.download = `${fileSlug(contentText())}.${lastFmt}`;
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1122,7 +1766,7 @@
     const qr = lastQR;
     const size = VECTOR.includes(cfg.ftype) ? 1024 : cfg.resolution;
     const blobPromise = new Promise((resolve, reject) => {
-      renderCanvas(qr, size, { transparent: cfg.transparent }).toBlob(
+      renderCanvas(qr, size, paintFor('png')).toBlob(
         (b) => (b ? resolve(b) : reject(new Error('no blob'))),
         'image/png'
       );
@@ -1138,24 +1782,24 @@
     }
   });
 
-  // k (connect) is only read, for links made before patterns were merged
-  const HASH_KEYS = { d: 'text', s: 'pattern', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', e: 'markers', t: 'transparent', a: 'mode', g: 'bformat', q: 'bmargin', n: 'btext' };
+  // k (connect) and t (transparent background) are only read, for older links
+  const HASH_KEYS = { d: 'text', s: 'pattern', c: 'qrColor', b: 'bgColor', f: 'ftype', r: 'resolution', m: 'margin', k: 'connect', e: 'markers', t: 'transparent', a: 'mode', g: 'bformat', q: 'bmargin', n: 'btext', h: 'aspect' };
 
   function stateToHash() {
     const p = new URLSearchParams();
-    p.set('d', dataEl.value.trim());
+    p.set('d', contentText());
     p.set('s', cfg.pattern);
-    p.set('c', cfg.qrColor.slice(1));
-    p.set('b', cfg.bgColor.slice(1));
+    p.set('c', cfg.qrColor.slice(1) + (cfg.qrAlpha < 1 ? alphaHex(cfg.qrAlpha) : ''));
+    p.set('b', cfg.bgColor.slice(1) + (cfg.bgAlpha < 1 ? alphaHex(cfg.bgAlpha) : ''));
     p.set('f', cfg.ftype);
     p.set('r', String(cfg.resolution));
     p.set('m', String(cfg.margin));
     p.set('e', cfg.markers);
-    p.set('t', cfg.transparent ? '1' : '0');
     p.set('a', cfg.mode);
     p.set('g', cfg.bformat);
     p.set('q', String(cfg.bmargin));
-    p.set('n', cfg.btext ? '1' : '0');
+    p.set('n', cfg.btext);
+    p.set('h', cfg.aspect);
     return p.toString();
   }
 
@@ -1164,10 +1808,12 @@
     if (!p.has('d')) return null;
     const raw = {};
     for (const key in HASH_KEYS) if (p.has(key)) raw[HASH_KEYS[key]] = p.get(key);
-    if (raw.qrColor) raw.qrColor = '#' + raw.qrColor;
-    if (raw.bgColor) raw.bgColor = '#' + raw.bgColor;
+    for (const s of Object.values(COLORS)) {
+      const color = raw[s.color] && parseHex(raw[s.color]);
+      if (color) [raw[s.color], raw[s.alpha]] = [color.hex, color.alpha];
+    }
     if (raw.transparent !== undefined) raw.transparent = raw.transparent === '1';
-    if (raw.btext !== undefined) raw.btext = raw.btext === '1';
+    if (raw.btext === '1' || raw.btext === '0') raw.btext = raw.btext === '1'; // older links
     return { text: raw.text || '', settings: sanitize(raw) };
   }
 
@@ -1194,7 +1840,7 @@
   }
 
   // Save settings whenever a control changes
-  [styleTabs, markerChips, marginChips, bformatChips, textToggle, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl].forEach((el) => {
+  [styleTabs, markerChips, marginChips, bformatChips, textToggle, aspectChips, typeChips, resolutionChips, colorEl, colorHexEl, bgColorEl, bgColorHexEl].forEach((el) => {
     el.addEventListener('click', () => setTimeout(saveSettings, 0));
     el.addEventListener('input', () => setTimeout(saveSettings, 0));
     el.addEventListener('change', () => setTimeout(saveSettings, 0));
@@ -1202,14 +1848,25 @@
 
   // ---------- Init ----------
   Object.assign(cfg, sanitize(lsGet(LS_SETTINGS, {})));
+  // Saved texts are checked like typed ones: a format takes only what it can hold
+  const savedTexts = lsGet(LS_BAR_TEXTS, {});
+  for (const format in BFORMATS) {
+    const t = savedTexts && savedTexts[format];
+    if (typeof t !== 'string' || !t) continue;
+    barTexts[format] = isNumber(format) ? t.replace(/[^\d ]/g, '').slice(0, BFORMATS[format].max) : limitContent(t, format);
+  }
   const fromHash = hashToState(location.hash);
   if (fromHash) {
     Object.assign(cfg, fromHash.settings);
-    dataEl.value = fromHash.text;
+    if (cfg.mode === 'qr') dataEl.value = qrText = limitContent(fromHash.text, null);
+    else barTexts[cfg.bformat] = limitContent(fromHash.text, cfg.bformat);
   }
   syncUI();
   updateLogoUI();
   generateQR();
   // Ready to type; on a touch screen this would open the keyboard
-  if (!dataEl.value && matchMedia('(hover: hover)').matches) dataEl.focus({ preventScroll: true });
+  if (!contentText() && matchMedia('(hover: hover)').matches) {
+    const first = cfg.mode === 'qr' ? dataEl : cellCount(cfg.bformat) ? digitsInput : barEl;
+    first.focus({ preventScroll: true });
+  }
 })();

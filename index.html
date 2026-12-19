@@ -4,13 +4,13 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>QR &amp; Barcode Generator</title>
+  <title>QR &amp; Barcode Projector</title>
   <meta name="description" content="Free QR code and barcode generator: SVG / PNG / JPG / EPS / PDF with style options" />
   <meta name="theme-color" content="#121213" />
   <link rel="icon" href="other/fav.png" type="image/png" />
   <link rel="apple-touch-icon" href="other/fav.png" />
   <meta property="og:type" content="website" />
-  <meta property="og:title" content="QR &amp; Barcode Generator" />
+  <meta property="og:title" content="QR &amp; Barcode Projector" />
   <meta property="og:description" content="Fully free QR code and barcode generator. No ads, no login. SVG / PNG / JPG / EPS / PDF with style options." />
   <meta name="twitter:card" content="summary" />
   <link rel="preload" href="fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin />
@@ -35,32 +35,73 @@
               <span>Bar</span>
             </button>
           </span>
-          <span class="title-line">Code Generator</span>
+          <span class="title-line">Code Projector</span>
         </h1>
-        <p class="subtitle">Fully free. No ads. No login needed. By <a href="https://buymeacoffee.com/lenkevich" rel="noopener">Paulik ↗</a></p>
+        <p class="subtitle">No ads, login or payment. <a href="https://github.com/lianksan/QR-Machine.git" target="_blank" rel="noopener">GitHub Repo ↗</a><br />Made by <a href="https://lianksan.github.io/" target="_blank" rel="noopener">Paulik Liankevich ↗</a></p>
       </header>
 
       <div class="rows">
-
-        <!-- Content -->
-        <section class="row">
-          <label class="row-label" for="data">Content</label>
-          <div class="row-body">
-            <div class="field">
-              <textarea id="data" class="input" rows="3" placeholder="Link, text or number" autocomplete="off" spellcheck="false"></textarea>
-            </div>
-            <p class="note error hidden" id="qrError" role="alert"></p>
-          </div>
-        </section>
 
         <!-- Barcode format (barcode mode) -->
         <section class="row only-bar" id="bformatRow">
           <h2 class="row-label" id="bformatTitle">Format</h2>
           <div class="row-body">
-            <div class="tiles" id="bformatChips" role="radiogroup" aria-labelledby="bformatTitle">
+            <div id="bformatChips" role="radiogroup" aria-labelledby="bformatTitle">
               <button type="button" data-bformat="code128" class="chip tile-text active" role="radio" aria-checked="true"><b>Code 128</b><small>Any text</small></button>
-              <button type="button" data-bformat="ean13" class="chip tile-text" role="radio" aria-checked="false"><b>EAN-13</b><small>12–13 digits</small></button>
-              <button type="button" data-bformat="upca" class="chip tile-text" role="radio" aria-checked="false"><b>UPC-A</b><small>11–12 digits</small></button>
+              <button type="button" data-bformat="gs1" class="chip tile-text" role="radio" aria-checked="false"><b>GS1-128</b><small>Logistics</small></button>
+              <button type="button" data-bformat="code39" class="chip tile-text" role="radio" aria-checked="false"><b>Code 39</b><small>Industry</small></button>
+              <button type="button" data-bformat="itf14" class="chip tile-text" role="radio" aria-checked="false"><b>ITF-14</b><small>Cartons</small></button>
+              <button type="button" data-bformat="ean13" class="chip tile-text" role="radio" aria-checked="false"><b>EAN-13</b><small>Goods</small></button>
+              <button type="button" data-bformat="ean8" class="chip tile-text" role="radio" aria-checked="false"><b>EAN-8</b><small>Small</small></button>
+              <button type="button" data-bformat="upca" class="chip tile-text" role="radio" aria-checked="false"><b>UPC-A</b><small>Goods, US</small></button>
+              <button type="button" data-bformat="upce" class="chip tile-text" role="radio" aria-checked="false"><b>UPC-E</b><small>Small, US</small></button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Content -->
+        <section class="row">
+          <h2 class="row-label" id="contentTitle">Content</h2>
+          <div class="row-body">
+            <div class="field">
+              <textarea id="data" class="input only-qr" aria-labelledby="contentTitle" aria-describedby="barNote" rows="3" placeholder="Link, text or number" autocomplete="off" spellcheck="false"></textarea>
+              <!-- Barcode: one line for a text, cells for a number of a fixed length -->
+              <textarea id="barData" class="input only-bar" rows="1" aria-labelledby="contentTitle" aria-describedby="barNote" autocomplete="off" spellcheck="false"></textarea>
+              <!-- A number: digits of one width on their places, a bar under each empty one -->
+              <div class="digit-line only-bar hidden" id="barDigits">
+                <span class="slots" id="digitSlots" aria-hidden="true"></span>
+                <textarea id="digitsInput" rows="1" inputmode="numeric" aria-labelledby="contentTitle" aria-describedby="barNote" autocomplete="off" spellcheck="false"></textarea>
+              </div>
+              <p class="tag hidden" id="contentTag" role="alert"></p>
+            </div>
+            <p class="note" id="barNote" aria-live="polite"><span id="barNoteText"></span><span id="barCount"></span></p>
+          </div>
+        </section>
+
+        <!-- Barcode proportions (barcode mode) -->
+        <section class="row only-bar">
+          <h2 class="row-label" id="aspectTitle">Ratio</h2>
+          <div class="row-body">
+            <div class="seg" id="aspectChips" role="radiogroup" aria-labelledby="aspectTitle">
+              <button type="button" data-aspect="1:1" class="chip" role="radio" aria-checked="false">1:1</button>
+              <button type="button" data-aspect="4:3" class="chip" role="radio" aria-checked="false">4:3</button>
+              <button type="button" data-aspect="3:2" class="chip" role="radio" aria-checked="false">3:2</button>
+              <button type="button" data-aspect="16:9" class="chip" role="radio" aria-checked="false">16:9</button>
+              <button type="button" data-aspect="2:1" class="chip" role="radio" aria-checked="false">2:1</button>
+              <button type="button" data-aspect="3:1" class="chip" role="radio" aria-checked="false">3:1</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Text under the bars (barcode mode) -->
+        <section class="row only-bar">
+          <h2 class="row-label" id="numbersTitle">Caption</h2>
+          <div class="row-body">
+            <div class="seg" id="textToggle" role="radiogroup" aria-labelledby="numbersTitle">
+              <button type="button" data-btext="no" class="chip" role="radio" aria-checked="false">No</button>
+              <button type="button" data-btext="s" class="chip" role="radio" aria-checked="false" aria-label="Small">S</button>
+              <button type="button" data-btext="m" class="chip active" role="radio" aria-checked="true" aria-label="Medium">M</button>
+              <button type="button" data-btext="l" class="chip" role="radio" aria-checked="false" aria-label="Large">L</button>
             </div>
           </div>
         </section>
@@ -129,35 +170,27 @@
           <h2 class="row-label">Colors</h2>
           <div class="row-body colors">
             <div class="color-card">
-              <input id="color" class="color-picker" type="color" value="#000000" aria-label="Pattern color" />
+              <input id="color" class="color-picker" type="color" alpha value="#000000" aria-label="Pattern color" />
               <div class="color-text">
                 <label class="color-caption" for="colorHex">Pattern</label>
-                <input id="colorHex" class="hex-input" type="text" value="#000000" maxlength="7" placeholder="#000000" spellcheck="false" />
+                <input id="colorHex" class="hex-input" type="text" value="#000000" maxlength="9" placeholder="#------" spellcheck="false" />
               </div>
             </div>
+            <button type="button" class="swap" id="swapColors" aria-label="Swap the colors" title="Swap the colors">
+              <svg width="18" height="26" viewBox="0 0 18 26" aria-hidden="true"><path d="M14 6H2M7 1L2 6L7 11M4 20H16M11 15L16 20L11 25" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            </button>
             <div class="color-card">
               <input id="bgColor" class="color-picker" type="color" alpha value="#FFFFFF" aria-label="Background color" />
               <div class="color-text">
                 <label class="color-caption" for="bgColorHex">Background</label>
-                <input id="bgColorHex" class="hex-input" type="text" value="#FFFFFF" maxlength="7" placeholder="#------" spellcheck="false" title="Leave empty for a transparent background (all formats except JPG)" />
+                <input id="bgColorHex" class="hex-input" type="text" value="#FFFFFF" maxlength="9" placeholder="#------" spellcheck="false" />
               </div>
-            </div>
-          </div>
-        </section>
-
-        <!-- Barcode numbers (barcode mode) -->
-        <section class="row only-bar">
-          <h2 class="row-label" id="numbersTitle">Numbers</h2>
-          <div class="row-body">
-            <div class="seg" id="textToggle" role="radiogroup" aria-labelledby="numbersTitle">
-              <button type="button" data-btext="0" class="chip" role="radio" aria-checked="false">No</button>
-              <button type="button" data-btext="1" class="chip active" role="radio" aria-checked="true">Yes</button>
             </div>
           </div>
         </section>
 
         <!-- Margin -->
-        <section class="row only-qr">
+        <section class="row">
           <h2 class="row-label" id="marginTitle">Margins</h2>
           <div class="row-body">
             <div class="chips" id="marginChips" role="radiogroup" aria-labelledby="marginTitle"></div>
@@ -169,31 +202,25 @@
           <h2 class="row-label" id="logoTitle">Logo</h2>
           <div class="row-body logo-row">
             <input id="logoInput" type="file" accept="image/png,image/jpeg,image/svg+xml" hidden />
-            <button type="button" class="chip" id="logoBtn">
-              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8H15M8 1V15" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
-              Upload
-            </button>
-            <div class="logo-card hidden" id="logoCard">
-              <img class="logo-thumb" id="logoPreview" alt="" />
-              <button type="button" class="logo-name" id="logoName" title="Replace logo">logo</button>
-              <button type="button" class="logo-del" id="logoRemove" aria-label="Remove logo" title="Remove logo">
-                <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M0 0L12 12M12 0L0 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+            <div class="logo-box">
+              <button type="button" class="chip" id="logoBtn">
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M1 8H15M8 1V15" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
+                Upload
               </button>
+              <div class="logo-card hidden" id="logoCard">
+                <button type="button" class="logo-name" id="logoReplace" title="Replace logo">
+                  <img class="logo-thumb" id="logoPreview" alt="" />
+                  <span id="logoName">logo</span>
+                </button>
+                <button type="button" class="logo-del" id="logoRemove" aria-label="Remove logo" title="Remove logo">
+                  <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M0 0L12 12M12 0L0 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+                </button>
+              </div>
+              <p class="tag hidden" id="logoTag" role="alert"></p>
             </div>
           </div>
         </section>
 
-      </div>
-
-    </main>
-
-    <!-- The code on paper and its export -->
-    <section class="result" aria-label="Code">
-      <!-- The paper comes out of the slot with the code on it -->
-      <div class="printer">
-        <div class="feed">
-          <div class="paper" id="previewQR"></div>
-        </div>
       </div>
 
       <!-- Export: format, size, then the actions -->
@@ -228,6 +255,30 @@
         </div>
         <p class="note" id="status" role="status" aria-live="polite"></p>
       </div>
+    </main>
+
+    <!-- Projector scene: the wall, the things on it and the code in the light -->
+    <section class="stage" aria-label="Code">
+      <img class="thing drawings" src="other/drawings.webp" alt="" />
+      <img class="thing monstera" src="other/monstera.webp" alt="" />
+      <img class="thing shelf" src="other/shelf.webp" alt="" />
+      <img class="thing records" src="other/records.webp" alt="" />
+      <div class="dusk"></div>
+      <div class="beam"></div>
+      <div class="beam beam-2"></div>
+      <div class="dust">
+        <i style="--x: 97; --y: 37; --d: 3; --o: 0.5"></i>
+        <i style="--x: 199; --y: 119; --d: 2; --o: 0.3"></i>
+        <i style="--x: 40; --y: 218; --d: 2; --o: 0.2"></i>
+        <i style="--x: 109; --y: 109; --d: 1; --o: 0.1"></i>
+        <i style="--x: 288; --y: 30; --d: 2; --o: 0.1"></i>
+      </div>
+      <div class="screen empty">
+        <div class="light light-2"></div>
+        <div class="light light-1"></div>
+        <div class="base"></div>
+        <div class="code" id="previewQR"></div>
+      </div>
     </section>
   </div>
 
@@ -235,5 +286,7 @@
   <script src="vendor/qrcode.js"></script>
   <script src="vendor/jsbarcode.min.js"></script>
   <script src="script.js"></script>
+  <!-- Panel for tuning the projector. Not a part of the site: remove this line and tune.js -->
+  <script src="tune.js"></script>
 </body>
 </html>

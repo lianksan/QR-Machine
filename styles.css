@@ -23,12 +23,12 @@
   --bg: #121213;
   --panel: #252525;
   --text: #fff;
-  --muted: #999;
+  --muted: #999; /* captions */
+  --control: #bbb; /* icons and texts of the buttons, hover outlines */
   --accent: #fff;
-  --action: #d9ff82;
   --checker: repeating-conic-gradient(#333 0 25%, #111 0 50%) 0 0 / 8px 8px;
-  --on-accent: #151515;
-  --error: #ff8a80;
+  --on-accent: #111;
+  --alert: #eb9641;
   font-family: "Inter", system-ui, sans-serif;
 }
 
@@ -61,7 +61,7 @@ button:disabled {
 }
 
 :focus-visible {
-  outline: 2px solid var(--action);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -85,26 +85,42 @@ button:disabled {
 .download-btn,
 .copy-btn,
 .logo-name,
-.logo-del {
+.logo-del,
+.swap {
   outline: 2px solid transparent;
   outline-offset: 2px;
 }
 
+/* Disabled buttons do not react */
 @media (hover: hover) {
   .input:hover,
   .tile:hover,
-  .chip:hover,
+  .chip:not(:disabled):hover,
   .color-picker:hover,
   .color-text:hover,
   .mode-label:hover,
-  .download-btn:hover,
-  .copy-btn:hover,
+  .download-btn:not(:disabled):hover,
+  .copy-btn:not(:disabled):hover,
   .logo-name:hover,
-  .logo-del:hover {
-    outline-color: #999;
+  .logo-del:hover,
+  .swap:hover {
+    outline-color: var(--control);
     position: relative;
     z-index: 1;
   }
+
+  /* What is already picked */
+  .tile.active:hover,
+  .chip.active:not(:disabled):hover,
+  .mode-label[aria-pressed="true"]:hover {
+    outline-color: var(--accent);
+  }
+}
+
+.tile.active,
+.chip.active,
+.mode-label[aria-pressed="true"] {
+  cursor: default;
 }
 
 .input:focus-visible,
@@ -116,29 +132,66 @@ button:disabled {
 .download-btn:focus-visible,
 .copy-btn:focus-visible,
 .logo-name:focus-visible,
-.logo-del:focus-visible {
-  outline-color: var(--action);
+.logo-del:focus-visible,
+.swap:focus-visible {
+  outline-color: var(--accent);
 }
 
 .color-text :focus-visible {
   outline: none;
 }
 
+/* Something is wrong in this block: an orange outline around all of it instead of the gray ones,
+   and sometimes a tab with a text on top. The tab covers the row above, but lets the clicks through */
+.alert {
+  outline: 2px solid var(--alert);
+  outline-offset: 2px;
+}
+
+.alert > :is(.input, .color-text),
+.alert > :is(.color-picker, .chip):not(:focus-visible),
+.alert > .logo-card > button:not(:focus-visible) {
+  outline-color: transparent !important;
+}
+
+.tag {
+  position: absolute;
+  bottom: calc(100% + 3px);
+  left: -4px;
+  z-index: 2;
+  margin: 0;
+  padding: 6px 12px;
+  background: var(--alert);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 17px;
+  color: var(--on-accent);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.logo-box {
+  position: relative;
+  min-width: 0;
+}
+
 /* Layout */
 
 .app {
-  max-width: 552px;
-  margin: 0 auto;
-  padding: 72px 16px;
+  padding-top: 72px;
   display: flex;
   flex-direction: column;
-  gap: 52px;
+  gap: 48px;
 }
 
 main {
+  width: 100%;
+  max-width: 552px;
+  margin: 0 auto;
+  padding: 0 16px;
   display: flex;
   flex-direction: column;
-  gap: 52px;
+  gap: 48px;
 }
 
 h1,
@@ -174,7 +227,7 @@ p {
   font-size: 44px;
   font-weight: 800;
   line-height: 53px;
-  color: var(--muted);
+  color: var(--control);
 }
 
 .mode-label[aria-pressed="true"] {
@@ -183,7 +236,7 @@ p {
 }
 
 .subtitle {
-  margin-top: 20px;
+  margin-top: 16px;
   font-size: 14px;
   color: var(--muted);
 }
@@ -191,6 +244,12 @@ p {
 .subtitle a {
   color: inherit;
   text-decoration: underline;
+}
+
+@media (hover: hover) {
+  .subtitle a:hover {
+    color: var(--text);
+  }
 }
 
 /* Rows: label column plus control */
@@ -238,10 +297,6 @@ main[data-mode="bar"] .only-qr {
   display: none;
 }
 
-.note.error {
-  color: var(--error);
-}
-
 /* Content field */
 
 .field {
@@ -267,6 +322,147 @@ main[data-mode="bar"] .only-qr {
   opacity: 0.9;
 }
 
+/* A barcode text is one line */
+#barData {
+  height: auto;
+  min-height: 44px;
+  line-height: 20px;
+  resize: none;
+  overflow: hidden;
+}
+
+
+main[data-mode="bar"] .field::after {
+  display: none;
+}
+
+/* A number of a fixed length: digits of one width, each on its place with half a gap on both
+   sides, so the caret stands between them. The places take more lines when the row is narrower
+   (set by script.js) */
+.digit-line {
+  position: relative;
+  padding: 12px 20px;
+  background: var(--panel);
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+  outline: 2px solid transparent;
+  cursor: text;
+}
+
+@media (hover: hover) {
+  .digit-line:hover {
+    outline-color: var(--control);
+  }
+}
+
+.digit-line:focus-within {
+  outline-color: var(--accent);
+}
+
+.slots {
+  position: absolute;
+  top: 12px;
+  left: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+
+.slot {
+  position: relative;
+  width: var(--place);
+  height: 20px;
+  text-align: center;
+  color: var(--text);
+}
+
+/* The 0 of UPC-E and the check digit are added by themselves */
+.slot.fixed,
+.slot.check {
+  color: var(--muted);
+}
+
+/* A bar in place of a digit not typed yet, as wide as a digit */
+.slot.empty::after {
+  content: "";
+  position: absolute;
+  left: 0.2em;
+  right: 0.2em;
+  bottom: 1px;
+  height: 2px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+.slot-probe {
+  position: absolute;
+  visibility: hidden;
+  white-space: pre;
+}
+
+/* Takes the typing, the caret and the selection; its digits are drawn by the places above.
+   Each letter is a place wide: a digit plus the gap after it */
+#digitsInput {
+  position: relative;
+  display: block;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.4em;
+  line-height: 20px;
+  color: transparent;
+  caret-color: var(--text);
+  resize: none;
+  overflow: hidden;
+  word-break: break-all;
+  outline: none;
+}
+
+/* Like the line under the title: what the format takes on the left, the count on the right */
+#barNote {
+  display: flex;
+  gap: 8px;
+  font-size: 14px;
+}
+
+#barNoteText {
+  flex: 1;
+  min-width: 0;
+}
+
+#barCount {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A part of the text did not fit */
+#barNote.cut {
+  color: var(--text);
+}
+
+/* Resize handle; Firefox keeps its own */
+@supports selector(::-webkit-resizer) {
+  .input::-webkit-resizer {
+    background: none;
+  }
+
+  .field::after {
+    content: "";
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 24px;
+    height: 24px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 18L18 6M12 18L18 12' stroke='%23bbb'/%3E%3C/svg%3E");
+    pointer-events: none;
+  }
+}
+
 /* Tiles: pattern, markers, barcode format */
 
 .tiles {
@@ -280,7 +476,7 @@ main[data-mode="bar"] .only-qr {
   padding: 0;
   border: 0;
   background: var(--panel);
-  color: var(--muted);
+  color: var(--control);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -329,12 +525,12 @@ main[data-mode="bar"] .only-qr {
 
 .colors {
   flex-direction: row;
-  gap: 12px;
+  gap: 0;
 }
 
 .color-card {
   position: relative;
-  flex: 0 1 168px;
+  flex: 0 1 180px;
   min-width: 0;
   height: 56px;
   display: flex;
@@ -388,7 +584,7 @@ main[data-mode="bar"] .only-qr {
   inset: 0;
   width: 100%;
   height: 100%;
-  padding: 29px 16px 8px;
+  padding: 29px 6px 8px 16px;
   border: 0;
   background: none;
   font-size: 16px;
@@ -401,17 +597,30 @@ main[data-mode="bar"] .only-qr {
   opacity: 1;
 }
 
-/* Transparent background: checkerboard swatch */
-.color-card.is-transparent .color-picker {
-  background: var(--checker);
+/* A see-through color lies over a checkerboard */
+.color-card.see-through .color-picker {
+  background: linear-gradient(var(--swatch), var(--swatch)), var(--checker);
 }
 
-.color-card.is-transparent .color-picker::-webkit-color-swatch {
+.color-card.see-through .color-picker::-webkit-color-swatch {
   opacity: 0;
 }
 
-.color-card.is-transparent .color-picker::-moz-color-swatch {
+.color-card.see-through .color-picker::-moz-color-swatch {
   opacity: 0;
+}
+
+.swap {
+  flex: none;
+  width: 44px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  color: var(--control);
 }
 
 /* Chips: small buttons for margin, toggles, secondary actions */
@@ -434,6 +643,7 @@ main[data-mode="bar"] .only-qr {
   background: var(--panel);
   font-size: 16px;
   font-weight: 500;
+  color: var(--control);
 }
 
 .chip.active {
@@ -497,11 +707,14 @@ main[data-mode="bar"] .only-qr {
 }
 
 #bformatChips {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  max-width: 400px;
 }
 
-main[data-mode="bar"] #bformatRow {
-  order: -1;
+#bformatChips .chip {
+  padding: 0 12px;
+  white-space: nowrap;
 }
 
 #logoBtn {
@@ -514,40 +727,49 @@ main[data-mode="bar"] #bformatRow {
 
 .logo-card {
   height: 56px;
+  max-width: 100%;
   display: flex;
+}
+
+/* The picture and the name are one button */
+.logo-name {
+  height: 56px;
+  min-width: 0;
+  padding: 0 14px 0 6px;
+  border: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--panel);
+  font-size: 16px;
+  font-weight: 500;
+  color: var(--control);
+}
+
+.logo-name span {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .logo-thumb {
   display: block;
-  width: 56px;
-  height: 56px;
-  border: 2px solid var(--panel);
+  width: 48px;
+  height: 48px;
   object-fit: cover;
   flex-shrink: 0;
 }
 
-.logo-name,
 .logo-del {
+  flex-shrink: 0;
   height: 56px;
   padding: 0 16px;
   border: 0;
-}
-
-.logo-name {
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  background: var(--panel);
-  font-size: 16px;
-  font-weight: 500;
-}
-
-.logo-del {
   display: flex;
   align-items: center;
   background: none;
-  color: var(--muted);
+  color: var(--control);
 }
 
 /* Export: formats, sizes, buttons */
@@ -556,14 +778,12 @@ main[data-mode="bar"] #bformatRow {
   position: relative;
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 28px;
 }
 
 .formats {
   display: flex;
   flex-direction: column;
-  align-items: center;
   gap: 12px;
 }
 
@@ -583,9 +803,27 @@ main[data-mode="bar"] #bformatRow {
   padding: 0;
 }
 
-/* Pixel formats and vector formats are two groups */
-#typeChips [data-type="svg"] {
-  margin-left: 12px;
+/* Pixel formats point at the sizes below */
+#typeChips [data-type="png"],
+#typeChips [data-type="jpg"] {
+  position: relative;
+}
+
+#typeChips [data-type="png"]::after,
+#typeChips [data-type="jpg"]::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 6px;
+  background: var(--panel);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  pointer-events: none;
+}
+
+#typeChips .chip.active::after {
+  background: var(--accent);
 }
 
 .buttons {
@@ -597,7 +835,7 @@ main[data-mode="bar"] #bformatRow {
 .download-btn,
 .copy-btn {
   height: 56px;
-  padding: 0 28px;
+  padding: 0 24px;
   border: 0;
   display: flex;
   align-items: center;
@@ -605,12 +843,12 @@ main[data-mode="bar"] #bformatRow {
   gap: 12px;
   font-size: 22px;
   font-weight: 600;
-  color: #333;
+  color: var(--on-accent);
 }
 
 .download-btn,
 .copy-btn {
-  background: var(--action);
+  background: var(--accent);
 }
 
 /* After copying: a check mark, the button keeps its width */
@@ -625,10 +863,6 @@ main[data-mode="bar"] #bformatRow {
   visibility: hidden;
 }
 
-.copy-btn.copied {
-  background: #fff;
-}
-
 .copy-btn.copied > * {
   visibility: hidden;
 }
@@ -638,6 +872,10 @@ main[data-mode="bar"] #bformatRow {
 }
 
 @media (max-width: 540px) {
+  .swap {
+    width: 28px;
+  }
+
   .download-btn,
   .copy-btn {
     padding: 0 20px;
@@ -678,94 +916,298 @@ main[data-mode="bar"] #bformatRow {
   }
 }
 
-/* The slot with the paper, the export below */
-
-.result {
-  --side: 20px; /* from the edge of the slot to the paper */
-  --paper: min(400px, 100vw - 72px);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 40px;
+@media (max-width: 440px) {
+  #bformatChips {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
-/* Keeps the height of a square code, so that the buttons stay in place */
-.printer {
+@media (max-width: 360px) {
+  .color-picker {
+    width: 36px;
+  }
+
+  .color-caption {
+    left: 10px;
+  }
+
+  .hex-input {
+    padding-left: 10px;
+  }
+}
+
+/* Projector scene. Everything is measured in --side, the width of the code, so the whole
+   composition stretches with the free space */
+
+.stage {
+  --side: min(62cqw, max(46.51cqh, min(400px, 56cqh)));
+  --gutter: calc((100cqw - var(--side)) / 2);
+  --lamp: 1; /* flicker of all the light, set by script.js */
+  --picture: 1; /* stronger flicker of the picture while the code changes */
+
+  /* Layers: opacity, blur (px for a code 400px wide) and blend mode. tune.js changes them live */
+  --dusk: 0.6;
+  --beam-display: block;
+  --beam-opacity: 0.5;
+  --beam-width: 1;
+  --beam-blur-top: 70;
+  --beam-blur-bottom: 12;
+  --beam-blend: overlay;
+  --beam-2-opacity: 1;
+  --beam-2-blend: overlay;
+  --light-2-opacity: 0.4;
+  --light-2-size: 1;
+  --light-2-blur: 2;
+  --light-2-blend: overlay;
+  --light-1-opacity: 0.75;
+  --light-1-size: 1;
+  --light-1-blur: 60;
+  --light-1-blend: overlay;
+  --base-display: none;
+  --base-opacity: 0;
+  --base-blur: 2;
+  --base-blend: screen;
+  --empty-opacity: 0.07;
+  --code-opacity: 0.9;
+  --code-edge: 1;
+  --code-blur: 0;
+  --code-pad: 0;
+  --lit-opacity: 0.6;
+  --lit-blend: screen;
+  --ink-opacity: 0.6;
+  --ink-blend: darken;
+  container-type: size;
+  isolation: isolate;
   position: relative;
-  flex: none;
-  width: calc(var(--paper) + 2 * var(--side));
-  height: calc(var(--paper) + 80px);
-}
-
-.printer::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 auto;
-  height: 76px;
-  border: 10px solid var(--panel);
-  background: #000;
-}
-
-.feed {
-  position: absolute;
-  inset: 10px var(--side) 0;
   overflow: hidden;
+  /* In one column it closes the page, from edge to edge, and fits in the window */
+  width: 100%;
+  aspect-ratio: 812 / 860;
+  max-height: 100vh;
+  max-height: 100svh;
+  display: grid;
+  place-items: center;
+  background: #6b4a2c url("other/wall.webp") center / cover;
 }
 
-/* Shadow of the slot on the paper */
-.feed::after {
-  content: "";
+/* Things (with their shadows) stand at the edges and are cut by them. --out is how far a thing
+   goes behind the edge: on a wide wall it is fully seen, on a narrow one it moves out, but never
+   over the code: at least 5% of the code stays between them. --w is the width of the image,
+   --reach is where the thing itself ends, without the shadow. Both are parts of --side */
+.thing {
+  --out: min(0px, max(
+    var(--gutter) - 0.8075 * var(--side),
+    min(-0.2925 * var(--side), var(--gutter) - (0.05 + var(--reach)) * var(--side))
+  ));
   position: absolute;
-  inset: 0 0 auto;
-  height: 20px;
-  background: linear-gradient(rgba(0, 0, 0, 0.4), transparent);
+  width: calc(var(--side) * var(--w));
+  height: auto;
+  max-width: none;
   pointer-events: none;
 }
 
-/* The background comes from script.js; the bottom edge is torn */
-.paper {
-  padding: 28px 0 32px;
+.drawings {
+  --w: 0.6524;
+  --reach: 0.594;
+  left: var(--out);
+  top: 5.28cqh;
+}
+
+.monstera {
+  --w: 1.5317;
+  --reach: 0.639;
+  left: var(--out);
+  bottom: 0;
+}
+
+.shelf {
+  --w: 0.6202;
+  --reach: 0.579;
+  right: var(--out);
+  top: 4.4cqh;
+}
+
+.records {
+  --w: 0.5446;
+  --reach: 0.49;
+  right: var(--out);
+  top: 49.7cqh;
+}
+
+/* The room is darker than in the photo, so that the light stands out */
+.dusk {
+  position: absolute;
+  inset: 0;
+  background: rgb(5, 5, 5);
+  opacity: var(--dusk);
+}
+
+/* The light comes from below: soft near the picture, sharp near the projector. Two copies of one
+   beam with different blur fade into each other */
+.beam {
+  --height: calc(52.33cqh - 0.625 * var(--side));
+  position: absolute;
+  left: calc(50cqw - 0.65625 * var(--beam-width) * var(--side));
+  top: calc(50cqh + 0.625 * var(--side) - 0.375 * var(--height));
+  width: calc(1.3125 * var(--beam-width) * var(--side));
+  height: calc(1.75 * var(--height));
+  display: var(--beam-display, block);
+  mix-blend-mode: var(--beam-blend);
+  opacity: calc(var(--beam-opacity) * var(--lamp));
+}
+
+/* The same beam once more, it makes the wall itself brighter */
+.beam-2 {
+  display: var(--beam-2-display, block);
+  mix-blend-mode: var(--beam-2-blend);
+  opacity: calc(var(--beam-2-opacity) * var(--lamp));
+}
+
+.beam::before,
+.beam::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-120 -120 560 560' preserveAspectRatio='none'%3E%3ClinearGradient id='g' x2='0' y2='1'%3E%3Cstop stop-color='%23fff' stop-opacity='0'/%3E%3Cstop offset='1' stop-color='%23fff'/%3E%3C/linearGradient%3E%3Cpath d='M0 0H320L238 320H82z' fill='url(%23g)'/%3E%3C/svg%3E") 0 0 / 100% 100%;
+}
+
+.beam::before {
+  filter: blur(calc(var(--side) * var(--beam-blur-top) / 400));
+  -webkit-mask: linear-gradient(#000 21.4%, transparent 78.6%);
+  mask: linear-gradient(#000 21.4%, transparent 78.6%);
+}
+
+.beam::after {
+  filter: blur(calc(var(--side) * var(--beam-blur-bottom) / 400));
+  -webkit-mask: linear-gradient(transparent 21.4%, #000 78.6%);
+  mask: linear-gradient(transparent 21.4%, #000 78.6%);
+}
+
+/* Specks of dust in the beam. --x, --y, --d (size) and --o (opacity) are in index.html, for a code
+   400px wide; script.js moves them around these places */
+.dust {
+  position: absolute;
+  left: calc(50cqw - 0.4 * var(--side));
+  top: calc(50cqh + 0.55 * var(--side));
+  width: calc(0.8 * var(--side));
+  aspect-ratio: 4 / 3;
+}
+
+.dust i {
+  position: absolute;
+  left: calc(var(--x) / 320 * 100%);
+  top: calc(var(--y) / 240 * 100%);
+  width: calc(var(--d) / 400 * var(--side));
+  aspect-ratio: 1;
+  border-radius: 50%;
   background: #fff;
-  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5.5px), 84.5% 100%, 69.25% calc(100% - 12px), 50% calc(100% - 5.5px), 25% calc(100% - 12px), 0 calc(100% - 5.5px));
+  opacity: var(--o);
+  filter: blur(calc(var(--side) * 0.0025));
 }
 
-/* No code: only the edge of the paper looks out */
-.paper:empty {
-  padding-top: 0;
+/* The projected picture: two lights, the base and the code. It must not get its own stacking
+   context (opacity, filter, transform): the layers blend with the wall */
+.screen {
+  position: relative;
+  width: var(--side);
 }
 
-.paper.checker {
-  background: var(--checker);
+.light,
+.base {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
-.paper.checker.light {
-  background: repeating-conic-gradient(#ddd 0 25%, #fff 0 50%) 0 0 / 8px 8px;
+/* Both lights are white. The small one has the size of the code and stands in for its background:
+   it is on only while the code has none */
+.light-2 {
+  background: #fff;
+  inset: calc(var(--side) * var(--code-pad) / 400);
+  display: var(--light-2-display, block);
+  transform: scale(var(--light-2-size));
+  filter: blur(calc(var(--side) * var(--light-2-blur) / 400));
+  mix-blend-mode: var(--light-2-blend);
+  opacity: calc(var(--light-2-opacity) * var(--lamp));
 }
 
-.paper.print {
-  animation: print 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+.screen.has-bg .light-2 {
+  display: none;
 }
 
-@keyframes print {
-  from {
-    transform: translateY(calc(32px - 100%));
-  }
+/* The big one is a wide glow around it, always on */
+.light-1 {
+  background: #fff;
+  inset: 0 -1%;
+  display: var(--light-1-display, block);
+  transform: scale(var(--light-1-size));
+  filter: blur(calc(var(--side) * var(--light-1-blur) / 400));
+  mix-blend-mode: var(--light-1-blend);
+  opacity: calc(var(--light-1-opacity) * var(--lamp));
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .paper.print {
-    animation: none;
-  }
+.base {
+  background: #fff;
+  display: var(--base-display, block);
+  mix-blend-mode: var(--base-blend);
+  filter: blur(calc(var(--side) * var(--base-blur) / 400));
+  opacity: calc(var(--base-opacity) * var(--lamp) * var(--picture));
 }
 
-.paper svg {
-  display: block;
-  width: 100%;
+/* Without a code the base is an empty frame */
+.screen.empty .base {
+  opacity: calc(var(--empty-opacity) * var(--lamp) * var(--picture));
+}
+
+/* The same code twice: the light part and the dark part. The box must not have opacity or filter,
+   or the layers would blend with each other and not with the wall */
+.code {
+  --shown: 1;
+  position: relative;
+  display: grid;
+  padding: calc(var(--side) * var(--code-pad) / 400);
+}
+
+.code:empty {
+  aspect-ratio: 1;
+}
+
+.screen.stale .code {
+  --shown: 0.4;
+}
+
+/* Only the outer edge is blurred, half of the blur outwards and half inwards; the pattern stays sharp.
+   For this the image is wider by --out on each side (script.js stretches the background there),
+   and the mask has the steps of a Gaussian blur with the radius --code-edge */
+.code svg {
+  --out: calc(var(--side) * var(--code-edge) / 200);
+  --soft: transparent, rgba(0, 0, 0, 0.16) calc(0.5 * var(--out)), rgba(0, 0, 0, 0.5) var(--out),
+    rgba(0, 0, 0, 0.84) calc(1.5 * var(--out)), #000 calc(2 * var(--out)), #000 calc(100% - 2 * var(--out)),
+    rgba(0, 0, 0, 0.84) calc(100% - 1.5 * var(--out)), rgba(0, 0, 0, 0.5) calc(100% - var(--out)),
+    rgba(0, 0, 0, 0.16) calc(100% - 0.5 * var(--out)), transparent;
+  grid-area: 1 / 1;
+  width: calc(100% + 2 * var(--out));
   height: auto;
+  margin: calc(-1 * var(--out));
+  padding: var(--out);
+  overflow: visible;
+  filter: blur(calc(var(--side) * var(--code-blur) / 400));
+  -webkit-mask: linear-gradient(to right, var(--soft)), linear-gradient(var(--soft));
+  -webkit-mask-composite: source-in;
+  mask: linear-gradient(to right, var(--soft)), linear-gradient(var(--soft));
+  mask-composite: intersect;
 }
 
-.paper.stale svg {
-  opacity: 0.3;
+.code .lit {
+  display: var(--lit-display, block);
+  mix-blend-mode: var(--lit-blend);
+  opacity: calc(var(--lit-opacity) * var(--code-opacity) * var(--lamp) * var(--picture) * var(--shown));
+}
+
+.code .ink {
+  display: var(--ink-display, block);
+  mix-blend-mode: var(--ink-blend);
+  opacity: calc(var(--ink-opacity) * var(--code-opacity) * var(--lamp) * var(--picture) * var(--shown));
 }
 
 #status {
@@ -779,15 +1221,8 @@ main[data-mode="bar"] #bformatRow {
   opacity: 0;
 }
 
-@media (min-width: 600px) {
-  .result {
-    --side: 60px;
-  }
-}
-
 @media (min-width: 1100px) {
   .app {
-    max-width: none;
     padding: 0;
     flex-direction: row;
     align-items: flex-start;
@@ -795,26 +1230,27 @@ main[data-mode="bar"] #bformatRow {
   }
 
   main {
-    width: 50%;
-    padding: 68px 24px;
-    align-items: center;
+    --pad: clamp(32px, 11.77vw - 97.5px, 72px);
+    flex: none;
+    width: calc(488px + 2 * var(--pad));
+    max-width: none;
+    margin: 0;
+    padding: 60px var(--pad);
   }
 
-  main > * {
-    width: 484px;
+  .field {
+    max-width: 400px;
   }
 
-  /* Always fits the window: first the space around gets smaller, then the paper.
-     262px is the rest: 80px of the slot and the torn edge, 182px of the export. */
-  .result {
-    --top: clamp(24px, 100vh - 746px, 68px);
-    --gap: clamp(20px, 7vh, 60px);
-    --paper: clamp(60px, min(100vh - var(--top) - var(--gap) - 262px - 24px, 50vw - 168px), 400px);
-    width: 50%;
+  /* Takes all the free space and stays in the window */
+  .stage {
+    flex: 1;
+    min-width: 0;
+    width: auto;
     height: 100vh;
-    padding: var(--top) 24px 0;
+    max-height: none;
+    aspect-ratio: auto;
     position: sticky;
     top: 0;
-    gap: var(--gap);
   }
 }
